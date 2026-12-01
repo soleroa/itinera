@@ -36,6 +36,9 @@ closest options, tells you by how much you are over and suggests cheaper variant
   into days, and ordered starting from your hotel. Each leg shows how to get there by
   public transport (Google Routes), falling back to walking or driving when there is
   no transit data. A place far from the rest is accepted but flagged with a warning.
+- **Recommendations by interest**: not sure where to go? The places step starts you off with
+  the top-rated ones and offers more, which you add with a click. Pick an interest (beaches,
+  museums, history, nature, food, nightlife) to get Google Places' best of that kind for the city.
 - The destination and origin fields are search boxes with suggestions from Google Places,
   like a flight search. Typing a country (e.g. "Italia") is accepted, but since flights and
   daily routes need a city, it offers its main cities (Rome, Florence...) to add, from a

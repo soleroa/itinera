@@ -1,6 +1,13 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { buildItinerary, fetchTransfer, ItineraryError, suggestPlaces } from '../lib/itinerary-client';
+import {
+  buildItinerary,
+  fetchTransfer,
+  INTERESTS,
+  ItineraryError,
+  suggestPlaces,
+  type InterestId,
+} from '../lib/itinerary-client';
 import { track } from '../lib/analytics';
 import { compactCount, formatDuration, plural } from '../lib/format';
 import type { StopPlan } from '../lib/saved-trips';
@@ -116,6 +123,10 @@ export function ItineraryPlanner({
   const [places, setPlaces] = useState<string[]>(saved?.places ?? []);
   /** Everything Google recommends for the city, best first: the top picks start selected, the rest are offered. */
   const [suggestions, setSuggestions] = useState<Place[]>([]);
+  /** The interest whose recommendations are shown; null is the general top attractions. */
+  const [interest, setInterest] = useState<InterestId | null>(null);
+  const [byInterest, setByInterest] = useState<Partial<Record<InterestId, Place[]>>>({});
+  const [loadingInterest, setLoadingInterest] = useState(false);
   const [draft, setDraft] = useState('');
   const [loadingSuggestions, setLoadingSuggestions] = useState(saved?.places == null);
   const [suggestionError, setSuggestionError] = useState<string | null>(null);
@@ -157,9 +168,24 @@ export function ItineraryPlanner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [places, itinerary, suggestionsReady]);
 
+  const pickInterest = async (next: InterestId | null) => {
+    setInterest(next);
+    if (next == null || byInterest[next]) return;
+    track('interest_picked', { interest: next });
+    setLoadingInterest(true);
+    try {
+      const found = await suggestPlaces(city, 12, next);
+      setByInterest((current) => ({ ...current, [next]: found }));
+    } catch {
+      setByInterest((current) => ({ ...current, [next]: [] })); // shows "nothing found"; picking it again does not retry
+    } finally {
+      setLoadingInterest(false);
+    }
+  };
+
   // Recommendations not on the list yet, including any the user crossed out. The backend pads a short
   // list with weaker places; those are fine as a fallback pick but not worth recommending.
-  const ideas = suggestions.filter(
+  const ideas = (interest ? (byInterest[interest] ?? []) : suggestions).filter(
     (p) => !places.includes(p.name) && (p.rating ?? 0) >= 4 && (p.ratingCount ?? 0) >= 50,
   );
 
@@ -249,30 +275,58 @@ export function ItineraryPlanner({
             </ul>
           )}
 
-          {ideas.length > 0 && (
+          {suggestions.length > 0 && (
             <div className="flex flex-col gap-3">
-              <p className="label">More recommendations in {city}</p>
-              <ul className="flex flex-wrap gap-2">
-                {ideas.map((p) => (
-                  <li key={p.id}>
+              <p className="label">What do you like? Get recommendations in {city}</p>
+              <ul className="flex flex-wrap gap-2" aria-label="Interests">
+                {[{ id: null, label: 'Top rated' }, ...INTERESTS].map(({ id, label }) => (
+                  <li key={label}>
                     <button
                       type="button"
-                      onClick={() => addIdea(p.name)}
-                      aria-label={`Add ${p.name}`}
-                      className="flex items-baseline gap-2 border border-dashed border-ink px-3 py-2 text-left font-mono text-sm transition hover:border-solid hover:bg-ink hover:text-paper"
+                      aria-pressed={interest === id}
+                      onClick={() => pickInterest(id)}
+                      className={`border border-ink px-3 py-1.5 font-mono text-xs uppercase tracking-widest transition ${
+                        interest === id ? 'bg-ink text-paper' : 'hover:bg-ink hover:text-paper'
+                      }`}
                     >
-                      <span className="text-accent">+</span>
-                      <span>{p.name}</span>
-                      {p.rating != null && (
-                        <span className="text-xs text-ink-3">
-                          ★ {p.rating.toFixed(1)}
-                          {p.ratingCount ? ` · ${compactCount(p.ratingCount)}` : ''}
-                        </span>
-                      )}
+                      {label}
                     </button>
                   </li>
                 ))}
               </ul>
+              {loadingInterest ? (
+                <div className="flex flex-wrap gap-2" aria-busy="true" aria-label="Loading recommendations">
+                  {[140, 110, 170, 120].map((w, i) => (
+                    <span key={i} className="skeleton h-9" style={{ width: w }} />
+                  ))}
+                </div>
+              ) : ideas.length > 0 ? (
+                <ul className="flex flex-wrap gap-2">
+                  {ideas.map((p) => (
+                    <li key={p.id}>
+                      <button
+                        type="button"
+                        onClick={() => addIdea(p.name)}
+                        aria-label={`Add ${p.name}`}
+                        className="flex items-baseline gap-2 border border-dashed border-ink px-3 py-2 text-left font-mono text-sm transition hover:border-solid hover:bg-ink hover:text-paper"
+                      >
+                        <span className="text-accent">+</span>
+                        <span>{p.name}</span>
+                        {p.rating != null && (
+                          <span className="text-xs text-ink-3">
+                            ★ {p.rating.toFixed(1)}
+                            {p.ratingCount ? ` · ${compactCount(p.ratingCount)}` : ''}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="font-mono text-xs text-ink-3">
+                  {interest ? 'No more recommendations for this interest right now.' : 'You added all our recommendations.'}
+                </p>
+              )}
             </div>
           )}
 

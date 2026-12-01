@@ -23,9 +23,21 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** The destination's top-rated attractions, ranked by Google Places (best first). */
-export async function suggestPlaces(destination: string, count = 20): Promise<Place[]> {
-  const data = await post<{ places: Place[] }>('/places/suggest', { destination, count });
+/** What a traveler can ask recommendations for; the ids are the ones the backend accepts. */
+export const INTERESTS = [
+  { id: 'beaches', label: 'Beaches' },
+  { id: 'museums', label: 'Museums' },
+  { id: 'history', label: 'History' },
+  { id: 'nature', label: 'Nature' },
+  { id: 'food', label: 'Food' },
+  { id: 'nightlife', label: 'Nightlife' },
+] as const;
+
+export type InterestId = (typeof INTERESTS)[number]['id'];
+
+/** The destination's top-rated places by Google Places (best first), or the best of one interest. */
+export async function suggestPlaces(destination: string, count = 20, interest?: InterestId): Promise<Place[]> {
+  const data = await post<{ places: Place[] }>('/places/suggest', { destination, count, interest });
   return data.places;
 }
 
