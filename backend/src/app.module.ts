@@ -7,6 +7,7 @@ import { ItineraryModule } from './itinerary/itinerary.module';
 import { PlannerModule } from './planner/planner.module';
 import { LlmModule } from './llm/llm.module';
 import { AnalyticsModule } from './analytics/analytics.module';
+import { DatabaseModule } from './database/database.module';
 
 /** The legacy ReAct agent (`POST /agent`) calls a local LLM and is off unless asked for. */
 export const agentEnabled = (env: NodeJS.ProcessEnv = process.env) => env.ENABLE_AGENT === 'true';
@@ -21,6 +22,7 @@ export const agentEnabled = (env: NodeJS.ProcessEnv = process.env) => env.ENABLE
       },
     ]),
     AnalyticsModule,
+    DatabaseModule,
     ...(agentEnabled() ? [AgentModule] : []),
     PlannerModule,
     ItineraryModule,

@@ -1,0 +1,22 @@
+# Local PostgreSQL for development: `docker compose up -d`
+# Then in backend/.env:  DATABASE_URL=postgres://itinera:itinera@localhost:5432/itinera
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: itinera
+      POSTGRES_PASSWORD: itinera
+      POSTGRES_DB: itinera
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - itinera-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U itinera']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  itinera-pgdata:
