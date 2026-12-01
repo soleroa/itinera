@@ -27,7 +27,11 @@ export function SavedTrips({
             + New itinerary
           </button>
         </div>
-        <p className="label normal-case tracking-normal">Saved in this browser only.</p>
+        <p className="label normal-case tracking-normal">
+          {trips.some((t) => t.remote)
+            ? 'Saved in this browser and on our server: open a trip and use Share link to send it to someone.'
+            : 'Saved in this browser only.'}
+        </p>
       </div>
 
       {trips.length === 0 ? (

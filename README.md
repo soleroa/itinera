@@ -50,8 +50,10 @@ closest options, tells you by how much you are over and suggests cheaper variant
   else driving) comes from Google Routes. Transfers are shown but **not** in the budget.
 - Offers up to 8 flights and 8 stays per city to mix and match, with one recommended in
   each list, computed in code (best quality for the price within your budget).
-- Shows the options even when over budget, and saves every trip in a **My trips** panel
-  (stored in your browser only).
+- Shows the options even when over budget, and saves every trip in a **My trips** panel.
+  Trips live in your browser and, when the server has a PostgreSQL database, are also stored
+  there: a **Share link** button gives a read-only link anyone can open (see
+  [Sharing](#sharing-trips)).
 - Searches round-trip flights (Google Flights) and accommodation (Google Hotels,
   via SerpApi) with real prices.
 - Verifies in code that flight + accommodation fit your USD budget, and offers up to
@@ -89,12 +91,22 @@ The repo also keeps the original agent (ReAct pattern, `POST /agent`), which use
 a local LLM with tools. The frontend no longer uses it; it is kept as a working
 example of the agent pattern and is **disabled by default** (set `ENABLE_AGENT=true`). Details in [backend/README.md](backend/README.md).
 
+## Sharing trips
+
+With `DATABASE_URL` set, every saved trip is mirrored in PostgreSQL. There are no accounts yet, so
+two secrets stand in for them: the trip's **id** (an unguessable UUID, the share link
+`/?t=<id>`) lets anyone *view* it read-only, and a random **edit key** (kept in the owner's
+browser, only its hash is stored) is needed to change or delete it. Whoever opens a link can
+"Save to My trips" to keep their own copy. Without a database nothing changes: trips stay in
+the browser and the Share button simply does not appear.
+
 ## Structure
 
 ```
 itinera/
-├── backend/    → NestJS API: deterministic planner + ReAct agent
-└── frontend/   → React + Vite + Tailwind UI (guided form and results)
+├── backend/    → NestJS API: deterministic planner + ReAct agent + saved trips (PostgreSQL)
+├── frontend/   → React + Vite + Tailwind UI (guided form and results)
+└── docker-compose.yml  → local PostgreSQL for development
 ```
 
 ## Running it
@@ -119,6 +131,17 @@ cp .env.example .env      # fill in SERPAPI_KEY
 npm install
 npm run start:dev         # http://localhost:3001
 ```
+
+#### Optional: PostgreSQL (saved trips and share links)
+
+```bash
+docker compose up -d      # PostgreSQL on localhost:5432
+# in backend/.env:
+# DATABASE_URL=postgres://itinera:itinera@localhost:5432/itinera
+```
+
+The backend creates its tables on startup (`backend/migrations/*.sql`). Skip this and the app runs
+exactly as before, with trips saved in the browser only.
 
 ### 2. Frontend
 
@@ -171,6 +194,7 @@ Backend variables (`backend/.env`):
 |---|---|---|---|
 | `SERPAPI_KEY` | Yes | — | Accommodation search |
 | `GOOGLE_MAPS_API_KEY` | For itineraries | — | Google Places + Routes |
+| `DATABASE_URL` | No | — | PostgreSQL connection string; enables saving trips on the server and share links |
 | `POSTHOG_KEY` / `POSTHOG_HOST` | No | — / `https://us.i.posthog.com` | Server analytics; off without a key |
 | `PORT` | No | `3001` | Server port |
 | `SERPAPI_BASE_URL` | No | `https://serpapi.com/search.json` | SerpApi endpoint |
@@ -196,8 +220,11 @@ point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
   one), and the price is two one-way searches added up. Transfers between cities are shown
   but not in the budget, and are planned for a daytime departure tomorrow, so real
   schedules may differ.
-- **Saved trips live in your browser** (localStorage): they do not follow you to another
-  device and disappear if you clear the site's data.
+- **No accounts.** Without a database, saved trips live in your browser (localStorage) and
+  disappear if you clear the site's data. With one, a trip can be shared by link, but there is
+  still no login: your list of trips is per browser, and whoever has a trip's link can read it
+  (the edit key never leaves the owner's browser, so they cannot change it). Lose the browser's
+  data and you lose the edit key, though the link keeps working.
 - **Cost per search.** SerpApi limits searches per plan, and one itinerary makes
   roughly 20–25 Google Routes calls. To contain it, the backend rate-limits each IP and
   caches Places, Routes and hotel results **in memory** (lost on restart, not shared
@@ -215,7 +242,8 @@ point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
 - [x] Local transport with Google Routes (`TRANSIT`), falling back to walking or driving.
 - [ ] Verify the itinerary against the live Google APIs in more cities, including ones
   with poor public transport coverage, and multi-city trips outside Italy.
-- [ ] Accounts and a database, so saved trips are not tied to one browser.
+- [x] PostgreSQL for saved trips, with read-only share links.
+- [ ] Accounts, so a user's trips follow them to any device (the database is ready for it).
 - [ ] Fix homonymous airports (Athens, Georgia vs. Athens, Greece; Córdoba, Spain vs. Argentina)
   by passing the suggestion's country along instead of just the city name.
 - [ ] Let the user choose the return flight on multi-city trips (today it is the cheapest found)

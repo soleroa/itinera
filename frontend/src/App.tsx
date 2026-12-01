@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TripItineraries } from './components/ItineraryPlanner';
 import { Footer, Header, Ticker } from './components/Layout';
 import { TripLoading } from './components/TripLoading';
@@ -6,8 +6,10 @@ import { TripOptions } from './components/TripOptions';
 import { TripChosen, TripError } from './components/TripResult';
 import { TripForm } from './components/TripForm';
 import { SavedTrips } from './components/SavedTrips';
+import { ShareButton, SharedBanner } from './components/ShareBar';
 import { track } from './lib/analytics';
 import { useSavedTrips } from './lib/saved-trips';
+import { fetchSharedTrip, sharedIdFromLocation, shareUrl, type RemoteTripData } from './lib/server-trips';
 import { fetchTripOptions, TripsError } from './lib/trips-client';
 import type { TripOption, TripOptionsResponse, TripRequest } from './types';
 
@@ -17,13 +19,43 @@ type Phase =
   | { name: 'options'; trip: TripRequest; data: TripOptionsResponse }
   | { name: 'dashboard' }
   | { name: 'chosen'; id: string; trip: TripRequest; option: TripOption }
-  | { name: 'error'; trip: TripRequest; error: string };
+  | { name: 'error'; trip: TripRequest; error: string }
+  // A trip opened from someone's share link: read-only, never written to this browser's saved trips unless asked.
+  | { name: 'shared-loading' }
+  | { name: 'shared-missing'; error: string }
+  | { name: 'shared'; data: RemoteTripData; savedAs: string | null };
 
 export default function App() {
-  const [phase, setPhase] = useState<Phase>({ name: 'planning' });
+  const [phase, setPhase] = useState<Phase>(() =>
+    sharedIdFromLocation() ? { name: 'shared-loading' } : { name: 'planning' },
+  );
   const saved = useSavedTrips();
-  const reset = () => setPhase({ name: 'planning' });
+  const leaveShared = () => {
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+  };
+  const reset = () => {
+    leaveShared();
+    setPhase({ name: 'planning' });
+  };
+
+  useEffect(() => {
+    const id = sharedIdFromLocation();
+    if (!id) return;
+    let cancelled = false;
+    fetchSharedTrip(id)
+      .then((data) => {
+        if (cancelled) return;
+        if (!data) return setPhase({ name: 'shared-missing', error: 'This link is wrong or the trip was deleted.' });
+        track('shared_trip_opened');
+        setPhase({ name: 'shared', data, savedAs: null });
+      })
+      .catch(() => !cancelled && setPhase({ name: 'shared-missing', error: 'We could not load this trip right now.' }));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const showTrips = () => {
+    leaveShared();
     window.scrollTo({ top: 0 });
     setPhase({ name: 'dashboard' });
   };
@@ -87,7 +119,16 @@ export default function App() {
           />
         )}
         {phase.name === 'chosen' && (
-          <TripChosen trip={phase.trip} option={phase.option} onReset={showTrips} resetLabel="← My trips">
+          <TripChosen
+            trip={phase.trip}
+            option={phase.option}
+            onReset={showTrips}
+            resetLabel="← My trips"
+            toolbar={(() => {
+              const remote = saved.trips.find((t) => t.id === phase.id)?.remote;
+              return remote ? <ShareButton url={shareUrl(remote.id)} /> : undefined;
+            })()}
+          >
             {/* The days are planned only for the full trip; flights-only and stays-only searches stop here. */}
             {phase.trip.scope === 'full' && (
               <TripItineraries
@@ -101,6 +142,42 @@ export default function App() {
           </TripChosen>
         )}
         {phase.name === 'error' && <TripError error={phase.error} onReset={reset} />}
+        {phase.name === 'shared-loading' && (
+          <p className="label py-24 text-center" aria-busy="true">
+            Opening the shared trip…
+          </p>
+        )}
+        {phase.name === 'shared-missing' && (
+          <TripError title="We couldn't open this trip." error={phase.error} onReset={reset} resetLabel="← Plan a trip" />
+        )}
+        {phase.name === 'shared' && (
+          <TripChosen
+            trip={phase.data.trip}
+            option={phase.data.option}
+            onReset={reset}
+            resetLabel="← Plan your own"
+            toolbar={
+              <SharedBanner
+                saved={phase.savedAs !== null}
+                onPlanOwn={reset}
+                onSave={() => {
+                  track('shared_trip_saved');
+                  const id = saved.add(phase.data.trip, phase.data.option, phase.data.plan);
+                  setPhase({ ...phase, savedAs: id });
+                }}
+              />
+            }
+          >
+            {phase.data.trip.scope === 'full' && (
+              <TripItineraries
+                trip={phase.data.trip}
+                option={phase.data.option}
+                plan={phase.data.plan}
+                onSave={() => {}}
+              />
+            )}
+          </TripChosen>
+        )}
       </main>
 
       <Footer />

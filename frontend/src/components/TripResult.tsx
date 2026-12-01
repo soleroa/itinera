@@ -12,17 +12,21 @@ export function TripChosen({
   option,
   onReset,
   resetLabel = '← New itinerary',
+  toolbar,
   children,
 }: {
   trip: TripRequest;
   option: TripOption;
   onReset: () => void;
   resetLabel?: string;
+  /** Shown above the banner: share link, or what to do with a trip someone shared. */
+  toolbar?: ReactNode;
   children?: ReactNode;
 }) {
   const nights = nightsBetween(trip.departure, trip.returnDate);
   return (
     <div className="flex flex-col gap-12">
+      {toolbar}
       <DestinationBanner trip={trip} compact />
 
       <TripStrip trip={trip} option={option} nights={nights} />
@@ -156,17 +160,27 @@ function Line({ label, amount }: { label: string; amount: number }) {
   );
 }
 
-export function TripError({ error, onReset }: { error: string; onReset: () => void }) {
+export function TripError({
+  error,
+  onReset,
+  title = "We couldn't price your trip.",
+  resetLabel = '← Try again',
+}: {
+  error: string;
+  onReset: () => void;
+  title?: string;
+  resetLabel?: string;
+}) {
   return (
     <div className="animate-rise mx-auto my-16 flex max-w-2xl flex-col items-start gap-5 border border-ink bg-mark p-8 text-black">
       <p className="label text-black">Something went wrong</p>
-      <h2 className="display text-5xl sm:text-6xl">We couldn't price your trip.</h2>
+      <h2 className="display text-5xl sm:text-6xl">{title}</h2>
       <p className="text-lg">{error}</p>
       <button
         onClick={onReset}
         className="bg-black px-5 py-3 font-mono text-xs font-medium uppercase tracking-widest text-white transition hover:bg-accent"
       >
-        ← Try again
+        {resetLabel}
       </button>
     </div>
   );
