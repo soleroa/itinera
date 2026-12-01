@@ -7,7 +7,8 @@ Itinera's API. It has two independent paths:
    and is what the frontend consumes.
 2. **ReAct agent** (`POST /agent`): from a natural-language request it reasons →
    calls a tool → observes → repeats → answers. Needs Ollama. The frontend no
-   longer uses it; it is kept as a working example of the agent pattern.
+   longer uses it; it is kept as a working example of the agent pattern and is off
+   unless `ENABLE_AGENT=true`.
 
 The frontend (React + Vite + Tailwind) lives in `../frontend` — see
 [frontend/README.md](../frontend/README.md).

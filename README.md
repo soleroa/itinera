@@ -82,7 +82,7 @@ prices the APIs return.
 
 The repo also keeps the original agent (ReAct pattern, `POST /agent`), which uses
 a local LLM with tools. The frontend no longer uses it; it is kept as a working
-example of the agent pattern. Details in [backend/README.md](backend/README.md).
+example of the agent pattern and is **disabled by default** (set `ENABLE_AGENT=true`). Details in [backend/README.md](backend/README.md).
 
 ## Structure
 
@@ -160,6 +160,11 @@ Backend variables (`backend/.env`):
 | `PORT` | No | `3001` | Server port |
 | `SERPAPI_BASE_URL` | No | `https://serpapi.com/search.json` | SerpApi endpoint |
 | `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | No | `http://localhost:11434` / `qwen3:8b` | `/agent` only |
+| `ENABLE_AGENT` | No | off | Set to `true` to expose the legacy `POST /agent` |
+| `CORS_ORIGIN` | No | any origin | Comma-separated allowlist of frontend origins |
+| `TRUST_PROXY` | No | off | Set (e.g. `1`) behind a reverse proxy so rate limits see real client IPs |
+| `RATE_LIMIT_MAX` / `RATE_LIMIT_TTL_MS` | No | `30` / `60000` | Requests per IP per window (HTTP 429 beyond it) |
+| `HTTP_TIMEOUT_MS` | No | `15000` | Ceiling for each outside API call |
 
 Frontend (`frontend/.env`, all optional): `VITE_API_URL` and `VITE_TRIPS_URL` to
 point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
@@ -179,7 +184,9 @@ point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
 - **Saved trips live in your browser** (localStorage): they do not follow you to another
   device and disappear if you clear the site's data.
 - **Cost per search.** SerpApi limits searches per plan, and one itinerary makes
-  roughly 20–25 Google Routes calls; there is no caching or per-user limit yet.
+  roughly 20–25 Google Routes calls. To contain it, the backend rate-limits each IP and
+  caches Places, Routes and hotel results **in memory** (lost on restart, not shared
+  between instances). There are no user accounts, so limits are per IP, not per user.
 - **Transit coverage.** Google has no public transport data in some cities; those
   legs fall back to walking or driving and are labelled as such.
 - **Airports:** the most searched Argentine cities and the main international ones
@@ -194,7 +201,10 @@ point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
 - [ ] Verify the itinerary against the live Google APIs in more cities, including ones
   with poor public transport coverage, and multi-city trips outside Italy.
 - [ ] Accounts and a database, so saved trips are not tied to one browser.
-- [ ] Caching of Places/Routes results and per-user limits to control costs.
+- [x] In-memory caching of Places/Routes/hotel results, per-IP rate limiting and timeouts on every outside call.
+- [x] CI (GitHub Actions): backend build + tests, frontend lint + build.
+- [ ] Shared cache (e.g. Redis) and per-user limits once there are accounts.
+- [ ] Frontend tests and end-to-end tests of the controllers.
 
 ## License
 
