@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { fetchWithTimeout } from '../common/http';
+import { TtlCache } from '../common/ttl-cache';
 
 interface SerpApiPrice {
   extracted_lowest?: number;
@@ -25,7 +27,20 @@ export class SerpApiHotelsClient {
   private readonly baseUrl =
     process.env.SERPAPI_BASE_URL ?? 'https://serpapi.com/search.json';
 
-  async search(
+  // SerpApi searches are the scarcest quota: identical searches within 30 min are served from memory.
+  private readonly cache = new TtlCache<SerpApiProperty[]>(30 * 60_000, 200);
+
+  search(
+    ciudad: string,
+    checkIn: string,
+    checkOut: string,
+    adults: number,
+  ): Promise<SerpApiProperty[]> {
+    const key = [ciudad.toLowerCase(), checkIn, checkOut, adults].join('|');
+    return this.cache.get(key, () => this.fetchHotels(ciudad, checkIn, checkOut, adults));
+  }
+
+  private async fetchHotels(
     ciudad: string,
     checkIn: string,
     checkOut: string,
@@ -47,7 +62,7 @@ export class SerpApiHotelsClient {
       gl: 'us',
       api_key: apiKey,
     });
-    const response = await fetch(`${this.baseUrl}?${params}`);
+    const response = await fetchWithTimeout(`${this.baseUrl}?${params}`);
     const data = (await response.json()) as SerpApiHotelsResponse;
 
     if (!response.ok || data.error) {

@@ -1,6 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { LlmDecision, LlmMessage, LlmProvider } from "../agent/llm-provider";
 import { ToolDefinition } from "../common/tool.interface";
+import { fetchWithTimeout } from "../common/http";
+
+// Local models are slow (minutes per turn on modest hardware), so this ceiling is generous.
+const OLLAMA_TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_MS ?? 300_000);
 
 interface OllamaToolCall {
   function: {
@@ -52,7 +56,7 @@ export class OllamaProvider extends LlmProvider {
     messages: LlmMessage[],
     tools: ToolDefinition[],
   ): Promise<LlmDecision> {
-    const response = await fetch(`${this.baseUrl}/api/chat`, {
+    const response = await fetchWithTimeout(`${this.baseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -72,7 +76,7 @@ export class OllamaProvider extends LlmProvider {
           },
         })),
       }),
-    });
+    }, OLLAMA_TIMEOUT_MS);
 
     if (!response.ok) {
       throw new Error(

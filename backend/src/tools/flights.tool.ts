@@ -12,6 +12,16 @@ import {
 } from 'fli-js';
 import { JsonSchemaObject, Tool } from '../common/tool.interface';
 import { INTERNATIONAL_AIRPORTS } from './airports';
+import { DEFAULT_TIMEOUT_MS } from '../common/http';
+
+/** fli-js takes no abort signal, so a hung scrape is raced against a timer instead. */
+export function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms} ms.`)), ms);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
 
 interface FlightsInput {
   origin: string;
@@ -250,7 +260,11 @@ export class FlightsTool implements Tool<FlightsInput, FlightsOutput> {
       sort_by: SortBy.CHEAPEST,
     });
 
-    return new SearchFlights().search(filters, { currency: 'USD' });
+    return withTimeout(
+      new SearchFlights().search(filters, { currency: 'USD' }),
+      DEFAULT_TIMEOUT_MS * 2,
+      'Google Flights search',
+    );
   }
 
   private toFlight(

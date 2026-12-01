@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { LatLng } from './geo';
 import { selectAttractions } from './attractions';
+import { fetchWithTimeout } from '../common/http';
+import { TtlCache } from '../common/ttl-cache';
 
 export interface Place extends LatLng {
   id: string;
@@ -101,6 +103,12 @@ const ROUTES_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
 /** Google Places (New) and Routes APIs: https://developers.google.com/maps */
 @Injectable()
 export class GoogleMapsClient {
+  // Places/Routes are billed per call and their answers barely change: cache them.
+  private readonly placeCache = new TtlCache<Place | null>(24 * 3600_000, 1000);
+  private readonly autocompleteCache = new TtlCache<CitySuggestion[]>(3600_000, 1000);
+  private readonly attractionsCache = new TtlCache<Place[]>(24 * 3600_000, 300);
+  private readonly routeCache = new TtlCache<Route | null>(3600_000, 2000);
+
   private placesHeaders(extraFields = '') {
     return {
       'Content-Type': 'application/json',
@@ -124,11 +132,17 @@ export class GoogleMapsClient {
    * requested and the one whose name best matches the query is picked. With `strict`, a
    * result whose name does not match is rejected instead of falling back to Google's top hit.
    */
-  async findPlace(
+  findPlace(query: string, options: { strict?: boolean } = {}): Promise<Place | null> {
+    return this.placeCache.get(`${options.strict ? 's' : 'l'}|${query.toLowerCase()}`, () =>
+      this.fetchPlace(query, options),
+    );
+  }
+
+  private async fetchPlace(
     query: string,
-    options: { strict?: boolean } = {},
+    options: { strict?: boolean },
   ): Promise<Place | null> {
-    const response = await fetch(PLACES_URL, {
+    const response = await fetchWithTimeout(PLACES_URL, {
       method: 'POST',
       headers: this.placesHeaders(),
       body: JSON.stringify({ textQuery: query, pageSize: 5, languageCode: 'en' }),
@@ -149,8 +163,12 @@ export class GoogleMapsClient {
   }
 
   /** Place suggestions (cities, regions and countries) for a partially typed destination or origin. */
-  async autocompleteCities(input: string): Promise<CitySuggestion[]> {
-    const response = await fetch(AUTOCOMPLETE_URL, {
+  autocompleteCities(input: string): Promise<CitySuggestion[]> {
+    return this.autocompleteCache.get(input.toLowerCase(), () => this.fetchAutocomplete(input));
+  }
+
+  private async fetchAutocomplete(input: string): Promise<CitySuggestion[]> {
+    const response = await fetchWithTimeout(AUTOCOMPLETE_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -189,8 +207,14 @@ export class GoogleMapsClient {
   }
 
   /** The destination's best-rated tourist attractions, as ranked by Google Places. */
-  async topAttractions(destination: string, count: number): Promise<Place[]> {
-    const response = await fetch(PLACES_URL, {
+  topAttractions(destination: string, count: number): Promise<Place[]> {
+    return this.attractionsCache.get(`${destination.toLowerCase()}|${count}`, () =>
+      this.fetchTopAttractions(destination, count),
+    );
+  }
+
+  private async fetchTopAttractions(destination: string, count: number): Promise<Place[]> {
+    const response = await fetchWithTimeout(PLACES_URL, {
       method: 'POST',
       // Ratings are billed at a higher Places tier, so they are only requested here, once per suggestion.
       headers: this.placesHeaders(',places.rating,places.userRatingCount'),
@@ -214,17 +238,27 @@ export class GoogleMapsClient {
   }
 
   /** A route between two points, or null when Google has none for that travel mode. */
-  async route(
+  route(
     from: LatLng,
     to: LatLng,
     mode: TravelMode,
     /** ISO time to plan the trip for. By default Google plans for right now, so at night transit is scarce. */
     departureTime?: string,
   ): Promise<Route | null> {
+    const key = [from.lat, from.lng, to.lat, to.lng, mode, departureTime ?? ''].join('|');
+    return this.routeCache.get(key, () => this.fetchRoute(from, to, mode, departureTime));
+  }
+
+  private async fetchRoute(
+    from: LatLng,
+    to: LatLng,
+    mode: TravelMode,
+    departureTime?: string,
+  ): Promise<Route | null> {
     const waypoint = (p: LatLng) => ({
       location: { latLng: { latitude: p.lat, longitude: p.lng } },
     });
-    const response = await fetch(ROUTES_URL, {
+    const response = await fetchWithTimeout(ROUTES_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
