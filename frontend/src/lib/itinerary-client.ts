@@ -23,9 +23,9 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Places worth visiting, proposed by the LLM and verified with Google Places. */
-export async function suggestPlaces(destination: string): Promise<Place[]> {
-  const data = await post<{ places: Place[] }>('/places/suggest', { destination, count: 8 });
+/** The destination's top-rated attractions, ranked by Google Places (best first). */
+export async function suggestPlaces(destination: string, count = 20): Promise<Place[]> {
+  const data = await post<{ places: Place[] }>('/places/suggest', { destination, count });
   return data.places;
 }
 

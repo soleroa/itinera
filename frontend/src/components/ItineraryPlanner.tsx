@@ -2,9 +2,9 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { buildItinerary, fetchTransfer, ItineraryError, suggestPlaces } from '../lib/itinerary-client';
 import { track } from '../lib/analytics';
-import { formatDuration, plural } from '../lib/format';
+import { compactCount, formatDuration, plural } from '../lib/format';
 import type { StopPlan } from '../lib/saved-trips';
-import type { Itinerary, ItineraryDay, Leg, Transfer, TripOption, TripRequest } from '../types';
+import type { Itinerary, ItineraryDay, Leg, Place, Transfer, TripOption, TripRequest } from '../types';
 import { BusIcon, CarIcon, WalkIcon } from './Icons';
 import { Eyebrow } from './Layout';
 
@@ -13,6 +13,11 @@ const MODES = {
   WALK: { label: 'On foot', Icon: WalkIcon },
   DRIVE: { label: 'By car', Icon: CarIcon },
 } as const;
+
+/** About two places a day is a comfortable pace; the rest of Google's ranking stays on offer. */
+function defaultPicks(days: number): number {
+  return Math.min(Math.max(days * 2, 6), 12);
+}
 
 /** Mirrors the backend's guideline: a leg longer than this is flagged (the place is kept). */
 const LONG_LEG_MINUTES = 30;
@@ -109,6 +114,8 @@ export function ItineraryPlanner({
   onSave?: (state: { places: string[]; itinerary: Itinerary | null }) => void;
 }) {
   const [places, setPlaces] = useState<string[]>(saved?.places ?? []);
+  /** Everything Google recommends for the city, best first: the top picks start selected, the rest are offered. */
+  const [suggestions, setSuggestions] = useState<Place[]>([]);
   const [draft, setDraft] = useState('');
   const [loadingSuggestions, setLoadingSuggestions] = useState(saved?.places == null);
   const [suggestionError, setSuggestionError] = useState<string | null>(null);
@@ -120,12 +127,14 @@ export function ItineraryPlanner({
   const days = nights;
 
   useEffect(() => {
-    if (saved?.places != null) return; // restored from a saved trip: keep the user's list
     let cancelled = false;
     suggestPlaces(city)
       .then((suggested) => {
         if (cancelled) return;
-        setPlaces(suggested.map((p) => p.name));
+        setSuggestions(suggested);
+        // A restored saved trip keeps the user's own list; suggestions only feed the "more ideas" row.
+        if (saved?.places != null) return;
+        setPlaces(suggested.slice(0, defaultPicks(days)).map((p) => p.name));
         setSuggestionsReady(true);
         track('places_suggested', { count: suggested.length });
       })
@@ -147,6 +156,17 @@ export function ItineraryPlanner({
     if (suggestionsReady || places.length > 0 || itinerary) onSave?.({ places, itinerary });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [places, itinerary, suggestionsReady]);
+
+  // Recommendations not on the list yet, including any the user crossed out. The backend pads a short
+  // list with weaker places; those are fine as a fallback pick but not worth recommending.
+  const ideas = suggestions.filter(
+    (p) => !places.includes(p.name) && (p.rating ?? 0) >= 4 && (p.ratingCount ?? 0) >= 50,
+  );
+
+  const addIdea = (name: string) => {
+    setPlaces((current) => (current.includes(name) ? current : [...current, name]));
+    track('place_idea_added');
+  };
 
   const addPlace = (e: FormEvent) => {
     e.preventDefault();
@@ -189,9 +209,9 @@ export function ItineraryPlanner({
         </h2>
         {!itinerary && (
           <p className="max-w-2xl text-lg text-ink-2">
-            These are the top-rated places in {city}. Cross out what you don't want and add your own. We
-            group them by proximity into {plural(days, 'day')}, starting from your hotel, and work out how to get
-            between them.
+            Not sure where to go? We start you off with the top-rated places in {city}. Cross out what you
+            don't want, pick more from our recommendations or add your own. We group them by proximity into{' '}
+            {plural(days, 'day')}, starting from your hotel, and work out how to get between them.
           </p>
         )}
       </div>
@@ -227,6 +247,33 @@ export function ItineraryPlanner({
                 </li>
               ))}
             </ul>
+          )}
+
+          {ideas.length > 0 && (
+            <div className="flex flex-col gap-3">
+              <p className="label">More recommendations in {city}</p>
+              <ul className="flex flex-wrap gap-2">
+                {ideas.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => addIdea(p.name)}
+                      aria-label={`Add ${p.name}`}
+                      className="flex items-baseline gap-2 border border-dashed border-ink px-3 py-2 text-left font-mono text-sm transition hover:border-solid hover:bg-ink hover:text-paper"
+                    >
+                      <span className="text-accent">+</span>
+                      <span>{p.name}</span>
+                      {p.rating != null && (
+                        <span className="text-xs text-ink-3">
+                          ★ {p.rating.toFixed(1)}
+                          {p.ratingCount ? ` · ${compactCount(p.ratingCount)}` : ''}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
 
           <form onSubmit={addPlace} className="flex items-end gap-3 border-b border-ink">

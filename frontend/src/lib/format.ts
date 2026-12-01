@@ -51,3 +51,8 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 export function tripTitle(trip: { stops: { city: string }[] }): string {
   return trip.stops.map((s) => s.city).join(' · ');
 }
+
+/** 12400 → "12k", 950 → "950". */
+export function compactCount(n: number): string {
+  return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+}

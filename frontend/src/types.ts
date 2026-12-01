@@ -92,6 +92,9 @@ export interface Place {
   address: string;
   lat: number;
   lng: number;
+  /** Guest rating out of 5 and the number of reviews behind it (suggestions only). */
+  rating?: number;
+  ratingCount?: number;
 }
 
 export interface RouteStep {
