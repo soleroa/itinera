@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { GoogleMapsClient, Place } from './google-maps.client';
+import type { InterestKey } from './interests';
 
 /**
  * Suggests places to visit using Google Places' own ranking of the destination's tourist
@@ -10,7 +11,8 @@ import { GoogleMapsClient, Place } from './google-maps.client';
 export class PlaceSuggesterService {
   constructor(private readonly maps: GoogleMapsClient) {}
 
-  suggest(destination: string, count: number): Promise<Place[]> {
-    return this.maps.topAttractions(destination, count);
+  /** The destination's best-rated places, or, with an interest, the best of that kind (beaches, museums...). */
+  suggest(destination: string, count: number, interest?: InterestKey): Promise<Place[]> {
+    return this.maps.topAttractions(destination, count, interest);
   }
 }

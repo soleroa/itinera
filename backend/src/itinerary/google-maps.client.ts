@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { LatLng } from './geo';
 import { selectAttractions } from './attractions';
+import { InterestKey, placesSearchFor } from './interests';
 import { fetchWithTimeout } from '../common/http';
 import { TtlCache } from '../common/ttl-cache';
 
@@ -207,20 +208,23 @@ export class GoogleMapsClient {
   }
 
   /** The destination's best-rated tourist attractions, as ranked by Google Places. */
-  topAttractions(destination: string, count: number): Promise<Place[]> {
-    return this.attractionsCache.get(`${destination.toLowerCase()}|${count}`, () =>
-      this.fetchTopAttractions(destination, count),
+  topAttractions(destination: string, count: number, interest?: InterestKey): Promise<Place[]> {
+    return this.attractionsCache.get(`${destination.toLowerCase()}|${count}|${interest ?? ''}`, () =>
+      this.fetchTopAttractions(destination, count, interest),
     );
   }
 
-  private async fetchTopAttractions(destination: string, count: number): Promise<Place[]> {
+  private async fetchTopAttractions(
+    destination: string,
+    count: number,
+    interest?: InterestKey,
+  ): Promise<Place[]> {
     const response = await fetchWithTimeout(PLACES_URL, {
       method: 'POST',
       // Ratings are billed at a higher Places tier, so they are only requested here, once per suggestion.
       headers: this.placesHeaders(',places.rating,places.userRatingCount'),
       body: JSON.stringify({
-        textQuery: `top tourist attractions in ${destination}`,
-        includedType: 'tourist_attraction',
+        ...placesSearchFor(destination, interest),
         // Ask for extra so filtering out repeats and weak places still leaves enough.
         pageSize: Math.min(20, count * 2),
         languageCode: 'en',

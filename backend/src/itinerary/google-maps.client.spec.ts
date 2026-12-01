@@ -119,3 +119,26 @@ describe('SerpApiHotelsClient', () => {
     );
   });
 });
+
+describe('topAttractions by interest', () => {
+  const place = {
+    id: 'p',
+    displayName: { text: 'Playa' },
+    types: [],
+    rating: 4.7,
+    userRatingCount: 900,
+    location: { latitude: 1, longitude: 1 },
+  };
+
+  it('searches Places with the interest query and caches per interest', async () => {
+    mockFetch(() => ({ json: { places: [place] } }));
+    const client = new GoogleMapsClient();
+    await client.topAttractions('Rio', 10, 'beaches');
+    await client.topAttractions('Rio', 10, 'beaches');
+    await client.topAttractions('Rio', 10);
+    assert.equal(calls.length, 2, 'beaches cached; general ranking is a separate search');
+    assert.match(calls[0].body!, /best beaches in Rio/);
+    assert.doesNotMatch(calls[0].body!, /includedType/);
+    assert.match(calls[1].body!, /top tourist attractions in Rio/);
+  });
+});
