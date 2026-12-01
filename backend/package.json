@@ -17,6 +17,7 @@
     "@nestjs/common": "^11.1.28",
     "@nestjs/core": "^11.1.28",
     "@nestjs/platform-express": "^11.1.28",
+    "@nestjs/throttler": "^6.8.0",
     "dotenv": "^17.4.2",
     "fli-js": "file:vendor/fli-js",
     "posthog-node": "^6.0.5",
