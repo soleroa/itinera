@@ -54,6 +54,18 @@ as bus stops, so suggestions now come straight from Google's ranking.)
 | `itinerary.service.ts` | Locates the hotel and places, splits them into days, orders each day from the hotel and times every leg. Tries `TRANSIT`, then `WALK` (or `DRIVE` when the walk is over 30 min and driving is faster); legs over 30 min add a warning but the place is kept. A leg with no route at all stays `null` rather than being invented. `transfer` links two cities of a multi-city trip: `TRANSIT`, then `DRIVE`, never walking, planned for tomorrow at 09:00 UTC |
 | `itinerary.controller.ts` | `GET /trips/places/autocomplete?q=` (suggestions for the destination and origin fields: cities, regions and countries, each with a `kind`; biased toward Argentina but not restricted to it), `POST /trips/places/suggest`, `POST /trips/transfer` (`{from, to}`), `POST /trips/itinerary` |
 
+### Protection against cost and abuse (`src/common/`, `app.module.ts`, `main.ts`)
+
+Every call to Google Maps or SerpApi costs quota or money, so the API is defended in layers:
+
+| Piece | What it does |
+|---|---|
+| `common/http.ts` | `fetchWithTimeout`: aborts any outside call after `HTTP_TIMEOUT_MS` (default 15 s; Ollama gets `OLLAMA_TIMEOUT_MS`, 5 min). Flights searches (fli-js takes no abort signal) are raced against a timer in `flights.tool.ts` |
+| `common/ttl-cache.ts` | In-memory cache with a TTL and a size cap; concurrent identical calls share one request and failures are never cached. Used for hotels (30 min), autocomplete (1 h), places and attractions (24 h) and routes (1 h). Lost on restart and not shared between instances |
+| `common/validation.ts` | `cleanText`, `requireText`, `asObject`: bad input (non-text fields, oversized text, non-object bodies) answers 400 instead of crashing. The planner also caps travelers (9) and trip length (30 nights) |
+| `app.module.ts` | `@nestjs/throttler` limits each IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_TTL_MS`, default 30 per minute, HTTP 429 beyond). `AgentModule` is only mounted with `ENABLE_AGENT=true` |
+| `main.ts` | `CORS_ORIGIN` allowlist (any origin when unset) and `TRUST_PROXY` for rate limits behind a reverse proxy |
+
 ### The agent's three modules
 
 | Module | Responsibility | What it does NOT know |
@@ -204,6 +216,11 @@ Environment variables:
 | `SERPAPI_BASE_URL` | `https://serpapi.com/search.json` | SerpApi endpoint |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | `/agent` only: where Ollama is |
 | `OLLAMA_MODEL` | `qwen3:8b` | `/agent` only: which model to ask for |
+| `ENABLE_AGENT` | off | `true` exposes `POST /agent` |
+| `CORS_ORIGIN` | any origin | Comma-separated allowlist |
+| `TRUST_PROXY` | off | Set behind a reverse proxy |
+| `RATE_LIMIT_MAX` / `RATE_LIMIT_TTL_MS` | `30` / `60000` | Per-IP rate limit |
+| `HTTP_TIMEOUT_MS` / `OLLAMA_TIMEOUT_MS` | `15000` / `300000` | Timeouts for outside calls |
 
 Without `SERPAPI_KEY`, accommodation search fails (there is no placeholder data).
 Each search uses one from the SerpApi quota.
@@ -265,7 +282,10 @@ curl -X POST http://localhost:3001/agent \
   places grouped by proximity, ordered from the hotel, each leg timed with Google
   Routes. Logic is unit-tested with a fake Google client and run against the live
   Places and Routes APIs (Bariloche, Mendoza)
-- Unit tests for the combination logic (`npm test`, Node's built-in runner)
+- Unit tests (`npm test`, Node's built-in runner, run in CI): combinations, geometry,
+  attractions, airports, itinerary, validation, cache, timeouts and the Google Maps and
+  SerpApi clients against a mocked `fetch`
+- Timeouts, in-memory caching, per-IP rate limiting, input validation and an opt-in agent
 - Deterministic planner (`POST /trips/options`): flight + accommodation
   combinations within a USD budget, cheaper alternatives and a notice of what the
   budget does not cover

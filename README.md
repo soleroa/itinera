@@ -2,6 +2,8 @@
 
 **Itinerary-first trip planner: the budget is a constraint, not the headline.**
 
+[![CI](https://github.com/soleroa/itinera/actions/workflows/ci.yml/badge.svg)](https://github.com/soleroa/itinera/actions/workflows/ci.yml)
+
 [![Itinera demo: Buenos Aires to Bariloche, from the form to the day-by-day itinerary](docs/demo.gif)](docs/demo.mp4)
 
 <sub>Demo: Buenos Aires → Bariloche, 2 travelers, $2,500 budget, recorded against the live APIs. [Full-quality video](docs/demo.mp4).</sub>
@@ -148,6 +150,16 @@ The response includes `status` (`ok` or `over_budget`), the `options` with their
 USD total and, when over budget, `shortfall` and `alternatives`. All amounts are
 in USD.
 
+### Tests
+
+```bash
+cd backend && npm test        # 90+ unit tests (Node's built-in runner)
+cd frontend && npm run lint   # oxlint; `npm run build` also type-checks
+```
+
+The same checks run on every push and pull request through GitHub Actions
+([ci.yml](.github/workflows/ci.yml)). There are no frontend or end-to-end tests yet.
+
 ## Configuration
 
 Backend variables (`backend/.env`):
@@ -201,6 +213,10 @@ point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
 - [ ] Verify the itinerary against the live Google APIs in more cities, including ones
   with poor public transport coverage, and multi-city trips outside Italy.
 - [ ] Accounts and a database, so saved trips are not tied to one browser.
+- [ ] Fix homonymous airports (Athens, Georgia vs. Athens, Greece; Córdoba, Spain vs. Argentina)
+  by passing the suggestion's country along instead of just the city name.
+- [ ] Let the user choose the return flight on multi-city trips (today it is the cheapest found)
+  and include the transfers between cities in the budget.
 - [x] In-memory caching of Places/Routes/hotel results, per-IP rate limiting and timeouts on every outside call.
 - [x] CI (GitHub Actions): backend build + tests, frontend lint + build.
 - [ ] Shared cache (e.g. Redis) and per-user limits once there are accounts.
