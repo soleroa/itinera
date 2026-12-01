@@ -116,35 +116,33 @@ const PROOF = [
 
 function Landing({ onSubmit }: { onSubmit: (trip: TripRequest) => void }) {
   return (
-    <div className="flex flex-col gap-12 pb-10 pt-4 lg:gap-16 lg:pt-8">
-      <h1 className="display animate-rise max-w-5xl text-[clamp(3.5rem,10.5vw,9.5rem)]">
-        {/* relative: paints above the next line's highlight, which would otherwise clip the comma's tail */}
-        <span className="relative">Your trip, planned</span>{' '}
-        <span className="bg-mark px-2 text-black [box-decoration-break:clone]">day by day.</span>
-      </h1>
+    // Two halves from lg up: the pitch on the left, the form beside it; stacked on small screens.
+    <div className="grid items-start gap-12 pb-10 pt-4 lg:grid-cols-2 lg:gap-16 lg:pt-8">
+      <section className="animate-rise flex flex-col gap-10">
+        <h1 className="display text-[clamp(3.25rem,13vw,5rem)] lg:text-[clamp(3.25rem,6.4vw,5.75rem)]">
+          {/* relative: paints above the next line's highlight, which would otherwise clip the comma's tail */}
+          <span className="relative">Your trip, planned</span>{' '}
+          <span className="bg-mark px-2 text-black [box-decoration-break:clone]">day by day.</span>
+        </h1>
+        <p className="max-w-lg text-xl leading-snug text-ink-2">
+          Tell us where, when and your budget. Itinera finds flights and a hotel that fit, then lays out every day:
+          what to see, in what order, and exactly how to get between stops.
+        </p>
+        <dl>
+          {PROOF.map(({ n, title, text }) => (
+            <div key={n} className="grid grid-cols-[3.5rem_1fr] gap-4 border-t border-ink py-4 last:border-b">
+              <dt className="font-mono text-sm text-accent">{n}</dt>
+              <dd>
+                <b className="font-display text-xl font-semibold tracking-tight">{title}.</b>{' '}
+                <span className="text-ink-2">{text}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
-      <div className="grid gap-12 lg:grid-cols-[1fr_30rem] lg:gap-16">
-        <section className="animate-rise flex flex-col gap-10" style={{ animationDelay: '100ms' }}>
-          <p className="max-w-lg text-xl leading-snug text-ink-2">
-            Tell us where, when and your budget. Itinera finds flights and a hotel that fit, then lays out every day:
-            what to see, in what order, and exactly how to get between stops.
-          </p>
-          <dl>
-            {PROOF.map(({ n, title, text }) => (
-              <div key={n} className="grid grid-cols-[3.5rem_1fr] gap-4 border-t border-ink py-4 last:border-b">
-                <dt className="font-mono text-sm text-accent">{n}</dt>
-                <dd>
-                  <b className="font-display text-xl font-semibold tracking-tight">{title}.</b>{' '}
-                  <span className="text-ink-2">{text}</span>
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-
-        <div className="animate-rise" style={{ animationDelay: '180ms' }}>
-          <TripForm onSubmit={onSubmit} />
-        </div>
+      <div className="animate-rise" style={{ animationDelay: '120ms' }}>
+        <TripForm onSubmit={onSubmit} />
       </div>
     </div>
   );
