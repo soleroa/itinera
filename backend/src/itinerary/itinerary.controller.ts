@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { asObject, requireText } from '../common/validation';
 import { GoogleMapsClient } from './google-maps.client';
 import { ItineraryRequest, ItineraryService } from './itinerary.service';
 import { PlaceSuggesterService } from './place-suggester.service';
@@ -14,30 +15,26 @@ export class ItineraryController {
   /** City search-as-you-type for the destination and origin fields. */
   @Get('places/autocomplete')
   async autocomplete(@Query('q') q?: string) {
-    const input = q?.trim() ?? '';
+    const input = typeof q === 'string' ? q.trim().slice(0, 120) : '';
     if (input.length < 2) return { suggestions: [] };
     return { suggestions: (await this.maps.autocompleteCities(input)).slice(0, 6) };
   }
 
   /** Places worth visiting in a destination: its top-rated tourist attractions on Google Places. */
   @Post('places/suggest')
-  async suggest(@Body() body: { destination?: string; count?: number }) {
-    if (!body.destination?.trim()) {
-      throw new BadRequestException('destination is required.');
-    }
-    const count = Math.min(Math.max(Math.trunc(body.count ?? 8), 1), 20);
-    return {
-      places: await this.suggester.suggest(body.destination.trim(), count),
-    };
+  async suggest(@Body() input: { destination?: string; count?: number }) {
+    const body = asObject<{ destination: string; count: number }>(input);
+    const destination = requireText(body.destination, 'destination');
+    const requested = typeof body.count === 'number' && Number.isFinite(body.count) ? body.count : 8;
+    const count = Math.min(Math.max(Math.trunc(requested), 1), 20);
+    return { places: await this.suggester.suggest(destination, count) };
   }
 
   /** How to travel between two cities of a multi-city trip (train/bus, else driving). */
   @Post('transfer')
-  transfer(@Body() body: { from?: string; to?: string }) {
-    if (!body.from?.trim() || !body.to?.trim()) {
-      throw new BadRequestException('from and to are required.');
-    }
-    return this.itinerary.transfer(body.from.trim(), body.to.trim());
+  transfer(@Body() input: { from?: string; to?: string }) {
+    const body = asObject<{ from: string; to: string }>(input);
+    return this.itinerary.transfer(requireText(body.from, 'from'), requireText(body.to, 'to'));
   }
 
   /** Day-by-day itinerary for a chosen hotel and list of places. */

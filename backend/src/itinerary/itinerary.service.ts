@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { asObject, cleanText } from '../common/validation';
 import { clusterIntoDays, nearestNeighborOrder } from './geo';
 import {
   GoogleMapsClient,
@@ -65,24 +66,26 @@ export class ItineraryService {
 
   constructor(private readonly maps: GoogleMapsClient) {}
 
-  validate(body: Partial<ItineraryRequest>): ItineraryRequest {
-    const { destination, hotel, days, places } = body;
-    if (!destination?.trim() || !hotel?.trim()) {
+  validate(input: Partial<ItineraryRequest>): ItineraryRequest {
+    const body = asObject<ItineraryRequest>(input);
+    const { days, places } = body;
+    const destination = cleanText(body.destination);
+    const hotel = cleanText(body.hotel);
+    if (!destination || !hotel) {
       throw new BadRequestException('destination and hotel are required.');
     }
     if (!Number.isInteger(days) || days! < 1 || days! > MAX_DAYS) {
       throw new BadRequestException(`days must be an integer between 1 and ${MAX_DAYS}.`);
     }
     const cleaned = (Array.isArray(places) ? places : [])
-      .filter((p): p is string => typeof p === 'string')
-      .map((p) => p.trim())
-      .filter(Boolean);
+      .map(cleanText)
+      .filter((p): p is string => p !== undefined);
     if (cleaned.length === 0 || cleaned.length > MAX_PLACES) {
       throw new BadRequestException(`places must have between 1 and ${MAX_PLACES} entries.`);
     }
     return {
-      destination: destination.trim(),
-      hotel: hotel.trim(),
+      destination,
+      hotel,
       days: days!,
       places: cleaned,
     };

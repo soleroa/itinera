@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { asObject, cleanText } from '../common/validation';
 import { AccommodationTool } from '../tools/accommodation.tool';
 import { FlightsTool } from '../tools/flights.tool';
 import {
@@ -71,6 +72,8 @@ export interface TripOptions {
 const MAX_ALTERNATIVE_ATTEMPTS = 3;
 const CANDIDATES = 15;
 const MAX_STOPS = 4;
+const MAX_TRAVELERS = 9;
+const MAX_TRIP_NIGHTS = 30;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NOTICES: Record<TripScope, string> = {
   full: 'The budget was checked against flight + accommodation only. Food, tickets and local transport are not included.',
@@ -89,17 +92,18 @@ export class TripPlannerService {
     private readonly accommodation: AccommodationTool,
   ) {}
 
-  validate(body: Partial<TripRequest>): TripRequest {
+  validate(input: Partial<TripRequest>): TripRequest {
+    const body = asObject<TripRequest>(input);
     const { departure, returnDate, travelers, maxBudget } = body;
     const scope = body.scope ?? 'full';
     if (!SCOPES.includes(scope)) {
       throw new BadRequestException(`scope must be one of: ${SCOPES.join(', ')}.`);
     }
     // Stays only needs no origin: nothing flies.
-    const origin = scope === 'stays' ? (body.origin ?? '') : body.origin;
+    const origin = cleanText(body.origin);
     const rawStops = Array.isArray(body.stops) ? body.stops : [];
-    const destination = rawStops.length > 0 ? rawStops[0]?.city : body.destination;
-    if (!destination?.trim() || (scope !== 'stays' && !origin?.trim())) {
+    const destination = cleanText(rawStops.length > 0 ? rawStops[0]?.city : body.destination);
+    if (!destination || (scope !== 'stays' && !origin)) {
       throw new BadRequestException(
         scope === 'stays' ? 'destination is required.' : 'origin and destination are required.',
       );
@@ -115,19 +119,22 @@ export class TripPlannerService {
     if (returnDate <= departure) {
       throw new BadRequestException('returnDate must be after departure.');
     }
-    if (!Number.isInteger(travelers) || travelers! < 1) {
-      throw new BadRequestException('travelers must be an integer >= 1.');
+    if (daysBetween(departure, returnDate) > MAX_TRIP_NIGHTS) {
+      throw new BadRequestException(`A trip can last at most ${MAX_TRIP_NIGHTS} nights.`);
+    }
+    if (!Number.isInteger(travelers) || travelers! < 1 || travelers! > MAX_TRAVELERS) {
+      throw new BadRequestException(`travelers must be an integer between 1 and ${MAX_TRAVELERS}.`);
     }
     if (
       maxBudget != null &&
-      (typeof maxBudget !== 'number' || maxBudget <= 0)
+      (typeof maxBudget !== 'number' || !Number.isFinite(maxBudget) || maxBudget <= 0)
     ) {
       throw new BadRequestException('maxBudget must be a positive number.');
     }
     const stops = this.validateStops(rawStops, destination, departure, returnDate);
     return {
       scope,
-      origin: (origin ?? '').trim(),
+      origin: origin ?? '',
       destination: stops[0].city,
       stops,
       departure,
@@ -151,8 +158,7 @@ export class TripPlannerService {
     }
     const stops = raw.map((stop) => {
       if (
-        typeof stop?.city !== 'string' ||
-        !stop.city.trim() ||
+        !cleanText(stop?.city) ||
         !Number.isInteger(stop.nights) ||
         stop.nights! < 1
       ) {
@@ -160,7 +166,7 @@ export class TripPlannerService {
           'Each stop needs a city and a whole number of nights, at least 1.',
         );
       }
-      return { city: stop.city.trim(), nights: stop.nights! };
+      return { city: cleanText(stop.city)!, nights: stop.nights! };
     });
     const nights = stops.reduce((sum, s) => sum + s.nights, 0);
     if (nights !== total) {
