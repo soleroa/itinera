@@ -55,6 +55,23 @@ as bus stops, so suggestions now come straight from Google's ranking.)
 | `itinerary.service.ts` | Locates the hotel and places, splits them into days, orders each day from the hotel and times every leg. Tries `TRANSIT`, then `WALK` (or `DRIVE` when the walk is over 30 min and driving is faster); legs over 30 min add a warning but the place is kept. A leg with no route at all stays `null` rather than being invented. `transfer` links two cities of a multi-city trip: `TRANSIT`, then `DRIVE`, never walking, planned for tomorrow at 09:00 UTC |
 | `itinerary.controller.ts` | `GET /trips/places/autocomplete?q=` (suggestions for the destination and origin fields: cities, regions and countries, each with a `kind`; biased toward Argentina but not restricted to it), `POST /trips/places/suggest`, `POST /trips/transfer` (`{from, to}`), `POST /trips/itinerary` |
 
+### Saved trips and the database (`src/saved-trips/`, `src/database/`, `migrations/`)
+
+PostgreSQL is optional. Without `DATABASE_URL` the pool is `null`, the saved-trips endpoints answer
+503 and the frontend keeps working from the browser's localStorage.
+
+| Piece | Responsibility |
+|---|---|
+| `database/database.module.ts` | Global `pg` pool from `DATABASE_URL` (or `null`) and the migrations at startup |
+| `database/migrate.ts` | Forward-only runner: applies each `migrations/NNN_*.sql` once, in its own transaction, under an advisory lock so several instances do not collide; recorded in `schema_migrations` |
+| `saved-trips.store.ts` | The `SavedTripsStore` interface and its Postgres implementation (parameterised queries; the trip is one `jsonb` column, so its shape can change without migrations) |
+| `saved-trips.service.ts` | Creates a trip with a random UUID and a random edit key (only the SHA-256 of the key is stored, compared in constant time). Reading needs only the id; changing or deleting needs the key |
+| `saved-trips.validation.ts` | Shape checks and a 400 kB size cap per trip |
+| `saved-trips.controller.ts` | `POST /trips/saved` (returns `{id, editKey}` once; 10 per minute per IP), `GET /trips/saved/:id`, `PUT /trips/saved/:id` (`X-Edit-Key`, body `{plan}`) and `DELETE /trips/saved/:id` (`X-Edit-Key`). Ids that are not UUIDs are a 400 |
+
+The service only depends on the store interface, so its tests use an in-memory store and the
+whole suite runs without a database.
+
 ### Protection against cost and abuse (`src/common/`, `app.module.ts`, `main.ts`)
 
 Every call to Google Maps or SerpApi costs quota or money, so the API is defended in layers:
@@ -217,6 +234,8 @@ Environment variables:
 | `SERPAPI_BASE_URL` | `https://serpapi.com/search.json` | SerpApi endpoint |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | `/agent` only: where Ollama is |
 | `OLLAMA_MODEL` | `qwen3:8b` | `/agent` only: which model to ask for |
+| `DATABASE_URL` | none | PostgreSQL connection string; without it trips are not saved on the server |
+| `DATABASE_POOL_MAX` | `10` | Connections in the pool |
 | `ENABLE_AGENT` | off | `true` exposes `POST /agent` |
 | `CORS_ORIGIN` | any origin | Comma-separated allowlist |
 | `TRUST_PROXY` | off | Set behind a reverse proxy |
