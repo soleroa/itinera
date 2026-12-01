@@ -2,6 +2,10 @@
 
 **Itinerary-first trip planner: the budget is a constraint, not the headline.**
 
+[![Itinera demo: Buenos Aires to Bariloche, from the form to the day-by-day itinerary](docs/demo.gif)](docs/demo.mp4)
+
+<sub>Demo: Buenos Aires → Bariloche, 2 travelers, $2,500 budget, recorded against the live APIs. [Full-quality video](docs/demo.mp4).</sub>
+
 Itinerary planner. Tell it where you are going, when and with what budget, and it plans
 the whole trip **day by day**: the places to see, in a sensible order, and exactly how to
 get between them. It also finds **real flights and a hotel** that fit your budget in USD.
