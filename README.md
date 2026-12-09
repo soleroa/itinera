@@ -179,12 +179,19 @@ in USD.
 ### Tests
 
 ```bash
-cd backend && npm test        # 90+ unit tests (Node's built-in runner)
+cd backend && npm test        # 120+ tests: unit plus end-to-end over HTTP (Node's built-in runner)
+cd frontend && npm test       # 40 tests: client code, hooks and components (Vitest + Testing Library)
 cd frontend && npm run lint   # oxlint; `npm run build` also type-checks
 ```
 
+The end-to-end tests ([backend/src/e2e](backend/src/e2e)) start the real NestJS app on a free port
+and call it over HTTP: validation, rate limiting, analytics and the whole share-link life cycle
+(create, read, edit, delete) run for real. Only Google, SerpApi and PostgreSQL are replaced by
+fakes, so they need no keys, no network and no database.
+
 The same checks run on every push and pull request through GitHub Actions
-([ci.yml](.github/workflows/ci.yml)). There are no frontend or end-to-end tests yet.
+([ci.yml](.github/workflows/ci.yml)). There are no browser tests yet (the frontend is tested
+without a real browser, in jsdom).
 
 ## Configuration
 
@@ -251,7 +258,8 @@ point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
 - [x] In-memory caching of Places/Routes/hotel results, per-IP rate limiting and timeouts on every outside call.
 - [x] CI (GitHub Actions): backend build + tests, frontend lint + build.
 - [ ] Shared cache (e.g. Redis) and per-user limits once there are accounts.
-- [ ] Frontend tests and end-to-end tests of the controllers.
+- [x] Frontend tests and end-to-end tests of the controllers.
+- [ ] Browser tests (Playwright) of the whole flow against the real UI.
 
 ## License
 
