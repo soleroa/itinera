@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { AddressInfo } from 'node:net';
+import { configureApp } from '../app.setup';
 import { AnalyticsInterceptor } from '../analytics/analytics.interceptor';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { AccommodationTool } from '../tools/accommodation.tool';
@@ -58,14 +59,19 @@ export interface RunningApp {
   fakes: Fakes;
   close: () => Promise<void>;
   /** fetch against this app, with a JSON body when one is given. */
-  call: (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<{ status: number; body: any }>;
+  call: (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<{ status: number; body: any; headers: Headers }>;
 }
 
 /**
  * The real controllers, services, validation, rate limiting and analytics interceptor behind a real
  * HTTP server on a free port; only the outside world (Google, SerpApi, PostgreSQL) is replaced.
  */
-export async function startApp(overrides: Partial<Fakes> = {}, limit = 1000, port = 0): Promise<RunningApp> {
+export async function startApp(
+  overrides: Partial<Fakes> = {},
+  limit = 1000,
+  port = 0,
+  env: NodeJS.ProcessEnv = {},
+): Promise<RunningApp> {
   const events: Fakes['events'] = [];
   const fakes: Fakes = {
     flights: { execute: async () => ({ flights: [] }) },
@@ -117,7 +123,8 @@ export async function startApp(overrides: Partial<Fakes> = {}, limit = 1000, por
   class TestModule {}
 
   const moduleRef = await Test.createTestingModule({ imports: [TestModule] }).compile();
-  const app: INestApplication = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
+  const app: INestApplication = moduleRef.createNestApplication<NestExpressApplication>({ logger: false, bodyParser: false });
+  configureApp(app as NestExpressApplication, env);
   await app.listen(port);
   const url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
 
@@ -132,7 +139,7 @@ export async function startApp(overrides: Partial<Fakes> = {}, limit = 1000, por
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       const text = await res.text();
-      return { status: res.status, body: text ? JSON.parse(text) : null };
+      return { status: res.status, body: text ? JSON.parse(text) : null, headers: res.headers };
     },
   };
 }

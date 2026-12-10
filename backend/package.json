@@ -23,6 +23,7 @@
     "@nestjs/throttler": "^6.8.0",
     "dotenv": "^17.4.2",
     "fli-js": "file:vendor/fli-js",
+    "helmet": "^9.0.0",
     "pg": "^8.23.1",
     "posthog-node": "^6.0.5",
     "reflect-metadata": "^0.2.2",

@@ -92,7 +92,7 @@ Every call to Google Maps or SerpApi costs quota or money, so the API is defende
 | `common/ttl-cache.ts` | In-memory cache with a TTL and a size cap; concurrent identical calls share one request and failures are never cached. Used for hotels (30 min), autocomplete (1 h), places and attractions (24 h) and routes (1 h). Lost on restart and not shared between instances |
 | `common/validation.ts` | `cleanText`, `requireText`, `asObject`: bad input (non-text fields, oversized text, non-object bodies) answers 400 instead of crashing. The planner also caps travelers (9) and trip length (30 nights) |
 | `app.module.ts` | `@nestjs/throttler` limits each IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_TTL_MS`, default 30 per minute, HTTP 429 beyond). |
-| `main.ts` | `CORS_ORIGIN` allowlist (any origin when unset) and `TRUST_PROXY` for rate limits behind a reverse proxy |
+| `app.setup.ts` | What `main.ts` and the end-to-end tests share: `helmet` security headers, a 1 MB JSON limit, the `CORS_ORIGIN` allowlist (any origin when unset) and `TRUST_PROXY` for rate limits behind a reverse proxy. `missingConfig` lists, as warnings at boot, what the environment lacks (keys, database, CORS) |
 
 ## Folder structure
 
