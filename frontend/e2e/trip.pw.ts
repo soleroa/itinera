@@ -153,3 +153,25 @@ test('on a several-city trip, picks the way back apart from the way out', async 
   await expect(page.getByText('Boarding pass')).toBeVisible();
   await expect(page.getByText(/Back: Dusk Air/)).toBeVisible();
 });
+
+test('describing the trip in words fills the form, and a non-trip is politely refused', async ({ page }) => {
+  const box = page.getByLabel('Or just tell us');
+  await expect(box).toBeVisible();
+
+  await box.fill('What is the weather like in Rome?');
+  await page.getByRole('button', { name: /Fill the form/ }).click();
+  await expect(page.getByText(/couldn't read a trip from that/i)).toBeVisible();
+  await expect(page.getByLabel(/Flying from/)).toHaveValue('');
+
+  await box.fill('A week in Italy for two, around 6000 dollars, flying from Buenos Aires');
+  await page.getByRole('button', { name: /Fill the form/ }).click();
+  await expect(page.getByText('We picked Rome and Florence for Italy.')).toBeVisible();
+  await expect(page.getByLabel(/Flying from/)).toHaveValue('Buenos Aires');
+  await expect(page.getByLabel(/Budget for/)).toHaveValue('6000');
+  await expect(page.getByRole('button', { name: 'Remove Rome' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove Florence' })).toBeVisible();
+
+  // Everything it understood is reviewable and the search works as usual.
+  await page.getByRole('button', { name: 'Plan my trip' }).click();
+  await expect(page.getByRole('heading', { name: 'First, pick your flight and stay.' })).toBeVisible();
+});

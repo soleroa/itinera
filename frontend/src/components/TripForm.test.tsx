@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TripForm } from './TripForm';
 import { json, stubFetch } from '../test/fixtures';
+import type { ParsedTrip } from '../types';
 
 const SUGGESTIONS: Record<string, unknown[]> = {
   italy: [{ id: 'it', name: 'Italy', detail: '', kind: 'country' }],
@@ -281,5 +282,97 @@ describe('TripForm: city suggestions', () => {
     await user.type(screen.getByLabelText(/Flying from/), 'R');
     await new Promise((r) => setTimeout(r, 350));
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('TripForm: prefilled from the traveler\'s own words', () => {
+  const understood: ParsedTrip = {
+    scope: 'full',
+    origin: 'Buenos Aires',
+    stops: [
+      { city: 'Rome', nights: null },
+      { city: 'Florence', nights: null },
+    ],
+    departure: '2099-05-10',
+    returnDate: '2099-05-20',
+    travelers: 3,
+    maxBudgetUsd: 4000,
+    note: null,
+  };
+
+  it('fills every field it understood, and the traveler can still submit', async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+    render(<TripForm onSubmit={onSubmit} prefill={{ id: 1, trip: understood }} />);
+
+    expect(await screen.findByLabelText(/Flying from/)).toHaveValue('Buenos Aires');
+    expect(screen.getByLabelText(/Depart/)).toHaveValue('2099-05-10');
+    expect(screen.getByLabelText(/Return/)).toHaveValue('2099-05-20');
+    expect(screen.getByLabelText(/Budget for/)).toHaveValue(4000);
+    expect(screen.getByText('3')).toBeInTheDocument();
+    expect(screen.getAllByText(/^5 nights$/)).toHaveLength(2); // 10 nights shared evenly
+
+    await user.click(submit());
+    expect(onSubmit).toHaveBeenCalledWith({
+      scope: 'full',
+      destination: 'Rome',
+      stops: [
+        { city: 'Rome', nights: 5 },
+        { city: 'Florence', nights: 5 },
+      ],
+      origin: 'Buenos Aires',
+      departure: '2099-05-10',
+      returnDate: '2099-05-20',
+      travelers: 3,
+      maxBudget: 4000,
+    });
+  });
+
+  it('keeps what the traveler already typed where the words said nothing', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<TripForm onSubmit={vi.fn()} />);
+    await user.type(screen.getByLabelText(/Flying from/), 'Cordoba');
+    rerender(
+      <TripForm
+        onSubmit={vi.fn()}
+        prefill={{ id: 1, trip: { ...understood, origin: null, travelers: null, maxBudgetUsd: null, departure: null, returnDate: null } }}
+      />,
+    );
+    expect(screen.getByLabelText(/Flying from/)).toHaveValue('Cordoba');
+    expect(screen.getByLabelText(/Budget for/)).toHaveValue(null);
+    expect(screen.getByRole('button', { name: 'Remove Rome' })).toBeInTheDocument();
+  });
+
+  it('respects nights the traveler gave for each city, and a stays-only request', async () => {
+    render(
+      <TripForm
+        onSubmit={vi.fn()}
+        prefill={{
+          id: 1,
+          trip: {
+            ...understood,
+            scope: 'stays',
+            origin: null,
+            stops: [
+              { city: 'Rome', nights: 7 },
+              { city: 'Florence', nights: 3 },
+            ],
+          },
+        }}
+      />,
+    );
+    expect(await screen.findByRole('radio', { name: /stays/i })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByLabelText(/Flying from/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/nights?$/).map((n) => n.textContent)).toEqual(['7 nights', '3 nights']);
+  });
+
+  it('a second description replaces the first', async () => {
+    const { rerender } = render(<TripForm onSubmit={vi.fn()} prefill={{ id: 1, trip: understood }} />);
+    expect(await screen.findByRole('button', { name: 'Remove Rome' })).toBeInTheDocument();
+    rerender(
+      <TripForm onSubmit={vi.fn()} prefill={{ id: 2, trip: { ...understood, stops: [{ city: 'Lisbon', nights: null }] } }} />,
+    );
+    expect(await screen.findByRole('button', { name: 'Remove Lisbon' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Rome' })).not.toBeInTheDocument();
   });
 });

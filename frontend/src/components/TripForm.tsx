@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import type { TripRequest, TripScope, TripStop } from '../types';
+import type { ParsedTrip, TripRequest, TripScope, TripStop } from '../types';
 import { MinusIcon, PlusIcon } from './Icons';
 import type { CitySuggestion } from '../lib/places-client';
 import { PlaceSearch } from './PlaceSearch';
@@ -43,7 +43,14 @@ const input =
   'w-full border-0 border-b border-transparent bg-transparent py-1 font-display text-3xl font-semibold tracking-tight text-ink outline-none focus-visible:outline-none placeholder:font-normal placeholder:text-ink-3/50 focus:border-accent';
 
 /** The whole search as one ruled sheet: numbered fields instead of a step-by-step wizard. */
-export function TripForm({ onSubmit }: { onSubmit: (trip: TripRequest) => void }) {
+export function TripForm({
+  onSubmit,
+  prefill,
+}: {
+  onSubmit: (trip: TripRequest) => void;
+  /** A trip read from the traveler's own words; each new `id` replaces what is in the form. */
+  prefill?: { id: number; trip: ParsedTrip };
+}) {
   const [draft, setDraft] = useState<Draft>({
     destination: '',
     stops: [],
@@ -67,6 +74,26 @@ export function TripForm({ onSubmit }: { onSubmit: (trip: TripRequest) => void }
   const [manualNights, setManualNights] = useState(false);
   const update = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((prev) => ({ ...prev, [key]: value }));
+
+  // Fill the form with what was understood from the traveler's words; what was not understood stays as it is.
+  useEffect(() => {
+    if (!prefill) return;
+    const { trip } = prefill;
+    setScope(trip.scope);
+    setKinds({ destination: null, origin: null });
+    // Nights given for every city are the traveler's own split; otherwise they are shared evenly.
+    setManualNights(trip.stops.length > 0 && trip.stops.every((s) => s.nights !== null));
+    setDraft((prev) => ({
+      destination: '',
+      stops: trip.stops.length > 0 ? trip.stops.map((s) => ({ city: s.city, nights: s.nights ?? 0 })) : prev.stops,
+      origin: trip.origin ?? prev.origin,
+      departure: trip.departure ?? prev.departure,
+      returnDate: trip.returnDate ?? prev.returnDate,
+      travelers: trip.travelers ?? prev.travelers,
+      maxBudget: trip.maxBudgetUsd !== null ? String(trip.maxBudgetUsd) : prev.maxBudget,
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill?.id]);
 
   const totalNights = nightsInTrip(draft.departure, draft.returnDate);
   const typed = draft.destination.trim();

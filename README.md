@@ -25,6 +25,12 @@ closest options, tells you by how much you are over and suggests cheaper variant
 
 ## What it does today
 
+- **Describe the trip in words** (optional, needs an Anthropic key): "a week in Italy in May for two,
+  around 4000 dollars, flying from Buenos Aires" fills the form in. A Claude model only *reads* the
+  sentence; what it returns is validated in code, shown in the form for the traveler to review, and
+  the search, prices, budget and itinerary are computed exactly as before. Without a key the box
+  is simply not shown.
+
 - **Pick what you need**: the full trip (flight, stay and the days), **only flights** or
   **only stays**. Flights-only needs no hotel searches and stays-only needs no origin; the
   days are planned only for the full trip. The budget is checked against what you asked for.
@@ -83,11 +89,12 @@ Chosen option → POST /trips/places/suggest   (Google Places' top attractions)
 ```
 
 **Core design decision:** anything verifiable is computed by code, not by a
-language model. There is no LLM anywhere in the app: sums, the budget filter, the grouping of
-places into days and their order are deterministic and run on the prices and places the APIs
-return. (The project started as a ReAct agent on a local `qwen3:8b`; a small model added badly,
-invented prices and proposed namesake places in other cities, so it was removed. It is still in
-the git history.) Details in [backend/README.md](backend/README.md).
+language model. The only LLM in the app reads the traveler's own sentence into form fields
+(`POST /trips/parse`); it never touches prices, budgets, places or routes. Sums, the budget filter,
+the grouping of places into days and their order are deterministic and run on the prices and
+places the APIs return. (The project started as a ReAct agent on a local `qwen3:8b`; a small model
+added badly, invented prices and proposed namesake places in other cities, so that agent was
+removed. It is still in the git history.) Details in [backend/README.md](backend/README.md).
 
 ## Sharing trips
 
@@ -204,6 +211,7 @@ Backend variables (`backend/.env`):
 | `SERPAPI_KEY` | Yes | — | Accommodation search |
 | `GOOGLE_MAPS_API_KEY` | For itineraries | — | Google Places + Routes |
 | `DATABASE_URL` | No | — | PostgreSQL connection string; enables saving trips on the server and share links |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | No | — / `claude-opus-5-5` | Enables "describe your trip in words" (`POST /trips/parse`); any Claude model works, a smaller one is cheaper. Hidden without a key |
 | `POSTHOG_KEY` / `POSTHOG_HOST` | No | — / `https://us.i.posthog.com` | Server analytics; off without a key |
 | `PORT` | No | `3001` | Server port |
 | `SERPAPI_BASE_URL` | No | `https://serpapi.com/search.json` | SerpApi endpoint |

@@ -151,3 +151,16 @@ export interface Transfer {
   to: string;
   leg: Leg | null;
 }
+
+/** What the server understood from a trip described in words; every field it could not read is null. */
+export interface ParsedTrip {
+  scope: TripScope;
+  origin: string | null;
+  stops: Array<{ city: string; nights: number | null }>;
+  departure: string | null;
+  returnDate: string | null;
+  travelers: number | null;
+  maxBudgetUsd: number | null;
+  /** A sentence about assumptions made or fields left empty. */
+  note: string | null;
+}

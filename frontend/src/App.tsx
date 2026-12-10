@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { TripAssistant } from './components/TripAssistant';
 import { TripItineraries } from './components/ItineraryPlanner';
 import { Footer, Header, Ticker } from './components/Layout';
 import { TripLoading } from './components/TripLoading';
@@ -11,7 +12,7 @@ import { track } from './lib/analytics';
 import { useSavedTrips } from './lib/saved-trips';
 import { fetchSharedTrip, sharedIdFromLocation, shareUrl, type RemoteTripData } from './lib/server-trips';
 import { fetchTripOptions, TripsError } from './lib/trips-client';
-import type { TripOption, TripOptionsResponse, TripRequest } from './types';
+import type { ParsedTrip, TripOption, TripOptionsResponse, TripRequest } from './types';
 
 type Phase =
   | { name: 'planning' }
@@ -192,6 +193,7 @@ const PROOF = [
 ] as const;
 
 function Landing({ onSubmit }: { onSubmit: (trip: TripRequest) => void }) {
+  const [prefill, setPrefill] = useState<{ id: number; trip: ParsedTrip }>();
   return (
     // Two halves from lg up: the pitch on the left, the form beside it; stacked on small screens.
     <div className="grid items-start gap-12 pb-10 pt-4 lg:grid-cols-2 lg:gap-16 lg:pt-8">
@@ -219,7 +221,8 @@ function Landing({ onSubmit }: { onSubmit: (trip: TripRequest) => void }) {
       </section>
 
       <div className="animate-rise" style={{ animationDelay: '120ms' }}>
-        <TripForm onSubmit={onSubmit} />
+        <TripAssistant onParsed={(trip) => setPrefill((prev) => ({ id: (prev?.id ?? 0) + 1, trip }))} />
+        <TripForm onSubmit={onSubmit} prefill={prefill} />
       </div>
     </div>
   );
