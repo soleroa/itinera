@@ -276,6 +276,13 @@ point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
 - [x] Frontend tests and end-to-end tests of the controllers.
 - [x] Browser tests (Playwright) of the whole flow against the real UI.
 
+## Contributing
+
+Itinera is open source and contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first
+(the one design rule: everything verifiable is computed by code, never by a model). Please report
+security problems privately, as described in [SECURITY.md](SECURITY.md). Everyone taking part follows
+the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## License
 
 [MIT](LICENSE). `backend/vendor/fli-js` is also MIT (see its own `LICENSE`).
