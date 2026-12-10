@@ -21,6 +21,7 @@ export function PlaceSearch({
   className,
   onKind,
   onSelectCity,
+  onAnywhere,
   addedCities = [],
 }: {
   id: string;
@@ -35,6 +36,8 @@ export function PlaceSearch({
    * cities, and a country's suggested cities are added one by one instead of replacing the text.
    */
   onSelectCity?: (city: string) => void;
+  /** "Anywhere in <country>": the traveler lets Itinera pick the cities. Receives the chosen country/region. */
+  onAnywhere?: (place: CitySuggestion) => void;
   /** Cities the form already has, so the suggested ones can be shown as taken. */
   addedCities?: string[];
 }) {
@@ -142,6 +145,17 @@ export function PlaceSearch({
           place={broad}
           multi={Boolean(onSelectCity)}
           added={addedCities}
+          onAnywhere={
+            onAnywhere
+              ? () => {
+                  onAnywhere(broad);
+                  picked.current = null;
+                  onChange('');
+                  setBroad(null);
+                  onKind?.(null);
+                }
+              : undefined
+          }
           onPick={(name) =>
             onSelectCity ? onSelectCity(name) : choose({ id: name, name, detail: '', kind: 'city' })
           }
@@ -200,12 +214,14 @@ function BroadHint({
   place,
   multi,
   added,
+  onAnywhere,
   onPick,
 }: {
   place: CitySuggestion;
   /** The trip can have several cities: the suggestions are toggles to add, not a replacement. */
   multi: boolean;
   added: string[];
+  onAnywhere?: () => void;
   onPick: (city: string) => void;
 }) {
   const cities = popularCities(place.name);
@@ -220,6 +236,15 @@ function BroadHint({
             : 'Search for the cities you want to visit.'
           : `Pick a city so we can search flights and plan the days${cities.length > 0 ? ':' : '.'}`}
       </p>
+      {onAnywhere && cities.length > 0 && (
+        <button
+          type="button"
+          onClick={onAnywhere}
+          className="mt-2 border border-ink bg-card px-3 py-1.5 font-mono text-xs font-medium uppercase tracking-widest text-ink transition hover:bg-ink hover:text-paper"
+        >
+          Anywhere in {place.name} — plan it for me
+        </button>
+      )}
       {cities.length > 0 && (
         <p className="mt-2 flex flex-wrap gap-x-3 gap-y-2 font-mono text-xs">
           {cities.map((c) =>

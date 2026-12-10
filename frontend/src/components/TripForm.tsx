@@ -4,6 +4,7 @@ import type { ParsedTrip, TripRequest, TripScope, TripStop } from '../types';
 import { MinusIcon, PlusIcon } from './Icons';
 import type { CitySuggestion } from '../lib/places-client';
 import { PlaceSearch } from './PlaceSearch';
+import { popularCities } from '../lib/popular-cities';
 
 type Draft = {
   /** What is typed in the destination box (not yet added to the trip). */
@@ -110,6 +111,12 @@ export function TripForm({
     if (maxStops === 1) return setStops([{ city: name, nights: 0 }]);
     if (cities.length >= maxStops) return;
     setStops([...draft.stops, { city: name, nights: 0 }]);
+  };
+  // "Anywhere in <country>": Itinera proposes the route, one city per ~4 nights (at most 3), editable afterwards.
+  const planAnywhere = (place: CitySuggestion) => {
+    const wanted = totalNights > 0 ? Math.floor(totalNights / 4) : 3;
+    const count = Math.max(1, Math.min(3, wanted, maxStops));
+    setStops(popularCities(place.name).slice(0, count).map((city) => ({ city, nights: 0 })));
   };
   const chooseScope = (next: TripScope) => {
     setScope(next);
@@ -271,6 +278,7 @@ export function TripForm({
               onChange={(v) => update('destination', v)}
               onKind={(kind) => setKinds((k) => ({ ...k, destination: kind }))}
               onSelectCity={addCity}
+              onAnywhere={planAnywhere}
               addedCities={cities}
               placeholder={multi ? (maxStops === 1 ? 'Search another city to replace it' : 'Add another city') : 'Search a city or a country, e.g. Italy'}
               className={input}
