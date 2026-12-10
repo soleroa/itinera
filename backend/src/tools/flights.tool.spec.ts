@@ -85,8 +85,8 @@ describe('FlightsTool: several cities (fly into one, out of another)', () => {
   });
 
   it('fails clearly when a way has no results or no price', async () => {
-    await assert.rejects(tool([[result(500, 'Out')], []]).flights.execute(openJaw), /returned no results/);
-    await assert.rejects(tool([[], [result(300, 'Back')]]).flights.execute(openJaw), /returned no results/);
+    await assert.rejects(tool([[result(500, 'Out')], []]).flights.execute(openJaw), /no one-way flights/);
+    await assert.rejects(tool([[], [result(300, 'Back')]]).flights.execute(openJaw), /no one-way flights/);
     await assert.rejects(
       tool([[result(500, 'Out')], [result(null, 'No price')]]).flights.execute(openJaw),
       /no priced return flights/,

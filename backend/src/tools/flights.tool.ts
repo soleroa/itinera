@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import {
   Airport,
   FlightSearchFilters,
@@ -165,8 +165,12 @@ export class FlightsTool {
       : null;
 
     if (!outbound?.length || !inbound?.length) {
-      throw new Error(
-        'Google Flights returned no results (it may be blocking requests or its format may have changed).',
+      const leg = !outbound?.length
+        ? `${input.origin} to ${input.destination}`
+        : `${input.returnFrom ?? input.destination} to ${input.origin}`;
+      throw new UnprocessableEntityException(
+        `Google Flights has no one-way flights from ${leg} on those dates. ` +
+          'Try ending the trip in a bigger city, or change the dates.',
       );
     }
 

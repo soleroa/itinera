@@ -79,7 +79,11 @@ export default function App() {
     try {
       const data = await fetchTripOptions(trip);
       track('trip_plan_succeeded', { status: data.status });
-      setPhase({ name: 'options', trip, data });
+      // A destination left open is now a real city: the rest of the flow works with it.
+      const resolved = data.anywhere
+        ? { ...trip, destination: data.anywhere.city, stops: [{ city: data.anywhere.city, nights: trip.stops[0].nights }], anywhere: undefined }
+        : trip;
+      setPhase({ name: 'options', trip: resolved, data });
     } catch (err) {
       const error = err instanceof TripsError ? err.message : 'Could not reach the backend.';
       track('trip_plan_failed', { error });

@@ -178,15 +178,19 @@ describe('TripForm: several cities', () => {
     expect(submit()).toBeDisabled();
   });
 
-  it('"Anywhere in Italy" lets Itinera pick the cities, one per ~4 nights', async () => {
-    const { user } = setup();
-    setDates('2027-05-10', '2027-05-20'); // 10 nights -> 2 cities
+  it('"Anywhere in Italy" leaves the city open and sends the cities to compare', async () => {
+    const { user, onSubmit } = setup();
+    setDates('2027-05-10', '2027-05-20');
     await user.type(screen.getByLabelText(/Flying from/), 'Buenos Aires');
     await user.type(screen.getByLabelText(/Where to/), 'Italy');
     await user.click(await screen.findByRole('option', { name: /Italy/ }));
     await user.click(screen.getByRole('button', { name: /Anywhere in Italy/ }));
-    expect(nightsOf()).toEqual(['5 nights', '5 nights']);
+    expect(screen.getByText(/compare flights to Rome/)).toBeInTheDocument();
     expect(submit()).toBeEnabled();
+    await user.click(submit());
+    const sent = onSubmit.mock.calls[0][0];
+    expect(sent.anywhere).toContain('Rome');
+    expect(sent.stops).toEqual([{ city: 'Italy', nights: 10 }]);
   });
 
   it('splits the nights evenly as cities are added, the first ones taking the extra', async () => {

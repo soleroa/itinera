@@ -138,7 +138,15 @@ export function TripOptions({
       )}
 
       <div className="flex flex-col items-start gap-4 border-t border-ink pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <p className="label max-w-xl normal-case tracking-normal">{data.notice}</p>
+        <div className="flex max-w-xl flex-col gap-2">
+          <p className="label normal-case tracking-normal">{data.notice}</p>
+          {data.anywhere && (
+            <p className="label normal-case tracking-normal">
+              Cheapest flight found: {data.anywhere.city}. Compared:{' '}
+              {data.anywhere.compared.map((c) => `${c.city} $${Math.round(c.flightPrice)}`).join(' · ')}.
+            </p>
+          )}
+        </div>
         <button
           onClick={onReset}
           className="border border-ink px-5 py-2.5 font-mono text-xs font-medium uppercase tracking-widest transition hover:bg-ink hover:text-paper"

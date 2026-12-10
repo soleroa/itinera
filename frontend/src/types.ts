@@ -21,6 +21,8 @@ export interface TripRequest {
   travelers: number;
   /** Total budget in USD; null if the user did not set one. */
   maxBudget: number | null;
+  /** "Anywhere in <country>": cities to compare; the cheapest flight picks the destination. */
+  anywhere?: string[];
 }
 
 /** One way back, when the return is searched and picked apart from the outbound. */
@@ -95,6 +97,8 @@ export interface TripOptionsResponse {
   stays: Choice<Accommodation>[][];
   recommendationReason: string;
   notice: string;
+  /** Only when the destination was left open: what was compared and which city won. */
+  anywhere?: { city: string; compared: Array<{ city: string; flightPrice: number }> };
 }
 
 export interface Place {

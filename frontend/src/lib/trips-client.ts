@@ -21,6 +21,7 @@ export async function fetchTripOptions(
       returnDate: trip.returnDate,
       travelers: trip.travelers,
       maxBudget: trip.maxBudget,
+      anywhere: trip.anywhere,
     }),
     signal,
   });

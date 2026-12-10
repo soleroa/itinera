@@ -68,6 +68,8 @@ export function TripForm({
   });
   const isBroad = (kind: CitySuggestion['kind'] | null) => kind === 'country' || kind === 'region';
   const [scope, setScope] = useState<TripScope>('full');
+  // "Anywhere in <country>": Itinera compares flights to these cities and plans around the cheapest.
+  const [anywhere, setAnywhere] = useState<{ place: string; cities: string[] } | null>(null);
   const needsOrigin = scope !== 'stays';
   // Flights are for one destination; stays and the full trip can chain several cities.
   const maxStops = scope === 'flights' ? 1 : MAX_STOPS;
@@ -81,6 +83,7 @@ export function TripForm({
     if (!prefill) return;
     const { trip } = prefill;
     setScope(trip.scope);
+    setAnywhere(null);
     setKinds({ destination: null, origin: null });
     // Nights given for every city are the traveler's own split; otherwise they are shared evenly.
     setManualNights(trip.stops.length > 0 && trip.stops.every((s) => s.nights !== null));
@@ -106,20 +109,20 @@ export function TripForm({
   };
   const addCity = (city: string) => {
     const name = city.trim();
+    setAnywhere(null);
     if (!name || cities.some((c) => c.toLowerCase() === name.toLowerCase())) return;
     // Flights have a single destination: choosing another city replaces it.
     if (maxStops === 1) return setStops([{ city: name, nights: 0 }]);
     if (cities.length >= maxStops) return;
     setStops([...draft.stops, { city: name, nights: 0 }]);
   };
-  // "Anywhere in <country>": Itinera proposes the route, one city per ~4 nights (at most 3), editable afterwards.
   const planAnywhere = (place: CitySuggestion) => {
-    const wanted = totalNights > 0 ? Math.floor(totalNights / 4) : 3;
-    const count = Math.max(1, Math.min(3, wanted, maxStops));
-    setStops(popularCities(place.name).slice(0, count).map((city) => ({ city, nights: 0 })));
+    setStops([]);
+    setAnywhere({ place: place.name, cities: popularCities(place.name) });
   };
   const chooseScope = (next: TripScope) => {
     setScope(next);
+    if (next === 'stays') setAnywhere(null);
     // Flights go to one city only: keep the first.
     if (next === 'flights' && draft.stops.length > 1) setStops(draft.stops.slice(0, 1));
   };
@@ -152,9 +155,9 @@ export function TripForm({
   const budgetOk = draft.maxBudget === '' || Number(draft.maxBudget) > 0;
   const multi = draft.stops.length > 0;
   const nightsOff = multi && datesOk && assigned !== totalNights;
-  const missing = !multi && !typed
+  const missing = !multi && !anywhere && !typed
     ? 'Add a destination'
-    : !multi && isBroad(kinds.destination)
+    : !multi && !anywhere && isBroad(kinds.destination)
       ? `Pick a city in ${draft.destination}`
       : multi && typed && !isBroad(kinds.destination)
         ? `Press Add to include "${typed}", or clear it`
@@ -181,7 +184,7 @@ export function TripForm({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (missing) return;
-    const stops = multi ? draft.stops : [{ city: typed, nights: totalNights }];
+    const stops = multi ? draft.stops : [{ city: anywhere?.place ?? typed, nights: totalNights }];
     onSubmit({
       scope,
       destination: stops[0].city,
@@ -191,6 +194,7 @@ export function TripForm({
       returnDate: draft.returnDate,
       travelers: draft.travelers,
       maxBudget: draft.maxBudget ? Number(draft.maxBudget) : null,
+      ...(anywhere ? { anywhere: anywhere.cities } : {}),
     });
   };
 
@@ -270,6 +274,22 @@ export function TripForm({
             ))}
           </ol>
         )}
+        {anywhere && (
+          <div className="mb-2 flex items-center justify-between gap-3 border border-ink bg-paper-2 px-3 py-2">
+            <p className="text-sm text-ink-2">
+              <b className="text-ink">Anywhere in {anywhere.place}</b> — we'll compare flights to {anywhere.cities.join(', ')} and plan
+              around the cheapest.
+            </p>
+            <button
+              type="button"
+              aria-label={`Remove anywhere in ${anywhere.place}`}
+              onClick={() => setAnywhere(null)}
+              className="px-1 font-mono text-sm text-ink-3 transition hover:text-accent"
+            >
+              ×
+            </button>
+          </div>
+        )}
         <div className="flex items-end gap-3">
           <div className="min-w-0 flex-1">
             <PlaceSearch
@@ -278,7 +298,7 @@ export function TripForm({
               onChange={(v) => update('destination', v)}
               onKind={(kind) => setKinds((k) => ({ ...k, destination: kind }))}
               onSelectCity={addCity}
-              onAnywhere={planAnywhere}
+              onAnywhere={scope === 'stays' ? undefined : planAnywhere}
               addedCities={cities}
               placeholder={multi ? (maxStops === 1 ? 'Search another city to replace it' : 'Add another city') : 'Search a city or a country, e.g. Italy'}
               className={input}

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
 import { asObject, cleanText } from '../common/validation';
 import { AccommodationTool } from '../tools/accommodation.tool';
 import { FlightsTool } from '../tools/flights.tool';
@@ -38,6 +38,8 @@ export interface TripRequest {
   travelers: number;
   /** Total budget in USD; null if there is no cap. */
   maxBudget: number | null;
+  /** "Anywhere in <country>": cities to compare; the one with the cheapest flight becomes the destination. */
+  anywhere?: string[];
 }
 
 export interface Alternative {
@@ -66,12 +68,15 @@ export interface TripOptions {
   recommendationReason: string;
   /** What the budget does NOT cover. */
   notice: string;
+  /** Only when the destination was left open: the city chosen and the flight price of each one compared. */
+  anywhere?: { city: string; compared: Array<{ city: string; flightPrice: number }> };
 }
 
 /** Cap on extra searches (each costs one flights call and one hotels call). */
 const MAX_ALTERNATIVE_ATTEMPTS = 3;
 const CANDIDATES = 15;
 const MAX_STOPS = 4;
+const MAX_ANYWHERE_CITIES = 8;
 const MAX_TRAVELERS = 9;
 const MAX_TRIP_NIGHTS = 30;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -132,6 +137,7 @@ export class TripPlannerService {
       throw new BadRequestException('maxBudget must be a positive number.');
     }
     const stops = this.validateStops(rawStops, destination, departure, returnDate);
+    const anywhere = this.validateAnywhere(body.anywhere, scope, stops);
     return {
       scope,
       origin: origin ?? '',
@@ -141,7 +147,60 @@ export class TripPlannerService {
       returnDate,
       travelers: travelers!,
       maxBudget: maxBudget ?? null,
+      ...(anywhere ? { anywhere } : {}),
     };
+  }
+
+  /** The cities to compare when the destination is left open; needs flights and a single stop. */
+  private validateAnywhere(raw: unknown, scope: TripScope, stops: TripStop[]): string[] | undefined {
+    if (raw == null) return undefined;
+    if (scope === 'stays' || stops.length !== 1 || !Array.isArray(raw)) {
+      throw new BadRequestException('anywhere needs a flight search to a single destination.');
+    }
+    const cities = [...new Set(raw.map((c) => cleanText(c)).filter((c): c is string => !!c))];
+    if (cities.length < 2 || cities.length > MAX_ANYWHERE_CITIES) {
+      throw new BadRequestException(`anywhere needs between 2 and ${MAX_ANYWHERE_CITIES} cities to compare.`);
+    }
+    return cities;
+  }
+
+  /** Round-trip flight prices to every candidate city; the cheapest one becomes the destination. */
+  private async cheapestCity(req: TripRequest, cities: string[]) {
+    // One at a time: Google Flights rejects bursts of parallel searches.
+    const settled: PromiseSettledResult<{ city: string; flightPrice: number }>[] = [];
+    for (const city of cities) {
+      settled.push(
+        ...(await Promise.allSettled([
+          (async () => {
+            const { flights } = await this.flights.execute({
+              origin: req.origin,
+              destination: city,
+              departureDate: req.departure,
+              returnDate: req.returnDate,
+              passengers: req.travelers,
+              maxResults: CANDIDATES,
+            });
+            const prices = flights.filter((f) => f.currency === 'USD').map((f) => f.totalPrice);
+            if (prices.length === 0) throw new Error(`No priced flights to ${city}.`);
+            return { city, flightPrice: Math.min(...prices) };
+          })(),
+        ])),
+      );
+    }
+    const compared = settled
+      .flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+      .sort((a, b) => a.flightPrice - b.flightPrice);
+    settled.forEach((r, i) => {
+      if (r.status === 'rejected') {
+        this.logger.warn(`Anywhere: no flights to ${cities[i]}: ${r.reason instanceof Error ? r.reason.message : r.reason}`);
+      }
+    });
+    if (compared.length === 0) {
+      throw new UnprocessableEntityException(
+        `We couldn't find priced flights to any of: ${cities.join(', ')}. Try other dates or pick a city.`,
+      );
+    }
+    return compared;
   }
 
   /** A single city takes every night; several cities must split the trip's nights exactly. */
@@ -219,7 +278,19 @@ export class TripPlannerService {
     };
   }
 
-  async options(req: TripRequest): Promise<TripOptions> {
+  async options(request: TripRequest): Promise<TripOptions> {
+    if (request.anywhere) {
+      const compared = await this.cheapestCity(request, request.anywhere);
+      const city = compared[0].city;
+      const { anywhere: _open, ...rest } = request;
+      const result = await this.options({
+        ...rest,
+        destination: city,
+        stops: [{ city, nights: request.stops[0].nights }],
+      });
+      return { ...result, anywhere: { city, compared } };
+    }
+    const req = request;
     const { flights, stays, pairs: candidates } = await this.candidates(req);
     const choices = buildChoices(flights, stays, req.maxBudget);
     if (!choices) {
