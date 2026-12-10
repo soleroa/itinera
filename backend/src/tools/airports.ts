@@ -66,3 +66,101 @@ export const INTERNATIONAL_AIRPORTS: Record<string, string[]> = {
   quito: ['UIO'], guayaquil: ['GYE'], cuenca: ['CUE'],
   'la paz': ['LPB'], uyuni: ['UYU'], sucre: ['SRE'],
 };
+
+/**
+ * searchAirports does not disambiguate countries ("Santa Fe" returns the New Mexico one),
+ * so the most searched Argentine cities are resolved here first.
+ */
+export const ARGENTINE_AIRPORTS: Record<string, string[]> = {
+  'santa fe': ['SFN'],
+  rosario: ['ROS'],
+  cordoba: ['COR'],
+  mendoza: ['MDZ'],
+  tucuman: ['TUC'],
+  salta: ['SLA'],
+  jujuy: ['JUJ'],
+  neuquen: ['NQN'],
+  bariloche: ['BRC'],
+  'san carlos de bariloche': ['BRC'],
+  ushuaia: ['USH'],
+  'el calafate': ['FTE'],
+  iguazu: ['IGR'],
+  'puerto iguazu': ['IGR'],
+  'mar del plata': ['MDQ'],
+  parana: ['PRA'],
+  corrientes: ['CNQ'],
+  posadas: ['PSS'],
+  resistencia: ['RES'],
+  'comodoro rivadavia': ['CRD'],
+  trelew: ['REL'],
+  'puerto madryn': ['PMY'],
+  'san juan': ['UAQ'],
+  'san luis': ['LUQ'],
+  'santiago del estero': ['SDE'],
+};
+
+/**
+ * Cities whose name is shared by cities in different countries, with the airports of each. When
+ * the place comes qualified ("Córdoba, Spain", which is what the suggestions box sends for these)
+ * the country picks the row; a country not listed here falls back to the airport search rather than
+ * guessing. Unqualified, the first country listed wins ("Córdoba" is the Argentine one).
+ */
+const AMBIGUOUS_AIRPORTS: Record<string, Record<string, string[]>> = {
+  cordoba: { argentina: ['COR'], spain: ['ODB'] },
+  athens: { greece: ['ATH'], 'united states': ['AHN'] },
+  venice: { italy: ['VCE'], 'united states': ['VNC'] },
+  naples: { italy: ['NAP'], 'united states': ['APF'] },
+  florence: { italy: ['FLR'], 'united states': ['FLO'] },
+  valencia: { spain: ['VLC'], venezuela: ['VLN'] },
+  santiago: { chile: ['SCL'], spain: ['SCQ'] },
+  'san jose': { 'costa rica': ['SJO'], 'united states': ['SJC'] },
+  cartagena: { colombia: ['CTG'], spain: ['RMU'] },
+  'la paz': { bolivia: ['LPB'], mexico: ['LAP'] },
+  'san juan': { argentina: ['UAQ'], 'puerto rico': ['SJU'] },
+  'santa fe': { argentina: ['SFN'], 'united states': ['SAF'] },
+  trinidad: { cuba: ['HAV'], bolivia: ['TDD'] },
+};
+
+const COUNTRY_ALIASES: Record<string, string> = {
+  usa: 'united states',
+  us: 'united states',
+  'united states of america': 'united states',
+  espana: 'spain',
+  italia: 'italy',
+  grecia: 'greece',
+  'estados unidos': 'united states',
+};
+
+const plain = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+
+/** "Córdoba, Spain" → city "cordoba", country "spain"; no comma means no country. */
+export function splitPlace(place: string): { city: string; country: string | null } {
+  const at = place.lastIndexOf(',');
+  if (at < 0) return { city: plain(place), country: null };
+  const country = plain(place.slice(at + 1));
+  return { city: plain(place.slice(0, at)), country: COUNTRY_ALIASES[country] ?? country };
+}
+
+/** Whether another city of the same name exists elsewhere, so the country is needed to tell them apart. */
+export function isAmbiguousCity(name: string): boolean {
+  return plain(name) in AMBIGUOUS_AIRPORTS;
+}
+
+/** "Córdoba" + "Andalusia, Spain" → "Córdoba, Spain"; other cities keep their plain name. */
+export function qualifyCity(name: string, detail: string): string {
+  const country = detail.split(',').pop()?.trim();
+  return isAmbiguousCity(name) && country ? `${name}, ${country}` : name;
+}
+
+/** The airports we know for a city (optionally qualified with its country), or null to search for them. */
+export function resolveKnownAirports(place: string): string[] | null {
+  const { city, country } = splitPlace(place);
+  const ambiguous = AMBIGUOUS_AIRPORTS[city];
+  if (ambiguous && country) return ambiguous[country] ?? null;
+  return ARGENTINE_AIRPORTS[city] ?? INTERNATIONAL_AIRPORTS[city] ?? null;
+}

@@ -50,6 +50,29 @@ describe('GoogleMapsClient', () => {
     assert.equal(calls.length, 1, 'second call must come from the cache');
   });
 
+  it('qualifies a city that shares its name with others, and no other', async () => {
+    const prediction = (placeId: string, name: string, detail: string, types: string[]) => ({
+      placePrediction: {
+        placeId,
+        types,
+        structuredFormat: { mainText: { text: name }, secondaryText: { text: detail } },
+      },
+    });
+    mockFetch(() => ({
+      json: {
+        suggestions: [
+          prediction('a', 'Córdoba', 'Andalusia, Spain', ['locality']),
+          prediction('b', 'Córdoba', 'Córdoba Province, Argentina', ['locality']),
+          prediction('c', 'Bariloche', 'Río Negro, Argentina', ['locality']),
+          prediction('d', 'Santiago', 'Chile', ['country']),
+        ],
+      },
+    }));
+    const found = await new GoogleMapsClient().autocompleteCities('Cord');
+    assert.deepEqual(found.map((c) => c.name), ['Córdoba, Spain', 'Córdoba, Argentina', 'Bariloche', 'Santiago']);
+    assert.equal(found[0].detail, 'Andalusia, Spain');
+  });
+
   it('resolves a place and caches it', async () => {
     mockFetch(() => ({
       json: {

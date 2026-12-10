@@ -11,7 +11,7 @@ import {
   searchAirports,
 } from 'fli-js';
 import { JsonSchemaObject, Tool } from '../common/tool.interface';
-import { INTERNATIONAL_AIRPORTS } from './airports';
+import { resolveKnownAirports } from './airports';
 import { DEFAULT_TIMEOUT_MS } from '../common/http';
 
 /** fli-js takes no abort signal, so a hung scrape is raced against a timer instead. */
@@ -55,38 +55,6 @@ export interface FlightsOutput {
 }
 
 const MAX_RESULTS = 5;
-
-/**
- * searchAirports does not disambiguate countries ("Santa Fe" returns the New Mexico one),
- * so the most searched Argentine cities are resolved here first.
- */
-const ARGENTINE_AIRPORTS: Record<string, string[]> = {
-  'santa fe': ['SFN'],
-  rosario: ['ROS'],
-  cordoba: ['COR'],
-  mendoza: ['MDZ'],
-  tucuman: ['TUC'],
-  salta: ['SLA'],
-  jujuy: ['JUJ'],
-  neuquen: ['NQN'],
-  bariloche: ['BRC'],
-  'san carlos de bariloche': ['BRC'],
-  ushuaia: ['USH'],
-  'el calafate': ['FTE'],
-  iguazu: ['IGR'],
-  'puerto iguazu': ['IGR'],
-  'mar del plata': ['MDQ'],
-  parana: ['PRA'],
-  corrientes: ['CNQ'],
-  posadas: ['PSS'],
-  resistencia: ['RES'],
-  'comodoro rivadavia': ['CRD'],
-  trelew: ['REL'],
-  'puerto madryn': ['PMY'],
-  'san juan': ['UAQ'],
-  'san luis': ['LUQ'],
-  'santiago del estero': ['SDE'],
-};
 
 @Injectable()
 export class FlightsTool implements Tool<FlightsInput, FlightsOutput> {
@@ -309,9 +277,7 @@ export class FlightsTool implements Tool<FlightsInput, FlightsOutput> {
 
   /** A city with several airports (e.g. Buenos Aires) is searched across all of them. */
   private resolveAirports(place: string): Airport[] {
-    const known =
-      ARGENTINE_AIRPORTS[this.normalize(place)] ??
-      INTERNATIONAL_AIRPORTS[this.normalize(place)];
+    const known = resolveKnownAirports(place);
     if (known) return known as Airport[];
 
     const matches = searchAirports(place, 5);
@@ -321,13 +287,5 @@ export class FlightsTool implements Tool<FlightsInput, FlightsOutput> {
     return matches[0].match_type === 'city'
       ? matches.filter((m) => m.match_type === 'city').map((m) => m.code)
       : [matches[0].code];
-  }
-
-  private normalize(text: string): string {
-    return text
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim()
-      .toLowerCase();
   }
 }

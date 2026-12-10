@@ -246,8 +246,11 @@ point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
   legs fall back to walking or driving and are labelled as such.
 - **Airports:** the most searched Argentine cities and the main international ones
   (`backend/src/tools/airports.ts`) are resolved by hand; anything else relies on fli-js's
-  airport search, which confuses namesakes (it finds Athens, Georgia for "Athens"). The suggestions box passes only the city name
-  on, so a homonymous city abroad (e.g. Córdoba, Spain) can resolve to the Argentine one.
+  airport search, which confuses namesakes (it finds Athens, Georgia for "Athens"). The suggestions box
+  therefore sends a namesake city with its country ("Córdoba, Spain"), and the airports of the
+  most common namesakes (Córdoba, Athens, Venice, Valencia, Santiago, San José...) are chosen by
+  that country. A namesake outside that list still goes to fli-js's search, and a plain
+  "Córdoba" typed by hand means the Argentine one.
 
 ## Roadmap
 
@@ -257,7 +260,7 @@ point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
   with poor public transport coverage, and multi-city trips outside Italy.
 - [x] PostgreSQL for saved trips, with read-only share links.
 - [ ] Accounts, so a user's trips follow them to any device (the database is ready for it).
-- [ ] Fix homonymous airports (Athens, Georgia vs. Athens, Greece; Córdoba, Spain vs. Argentina)
+- [x] Fix homonymous airports (Athens, Georgia vs. Athens, Greece; Córdoba, Spain vs. Argentina)
   by passing the suggestion's country along instead of just the city name.
 - [ ] Let the user choose the return flight on multi-city trips (today it is the cheapest found)
   and include the transfers between cities in the budget.

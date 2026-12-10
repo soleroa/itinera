@@ -4,6 +4,7 @@ import { selectAttractions } from './attractions';
 import { InterestKey, placesSearchFor } from './interests';
 import { fetchWithTimeout } from '../common/http';
 import { TtlCache } from '../common/ttl-cache';
+import { qualifyCity } from '../tools/airports';
 
 export interface Place extends LatLng {
   id: string;
@@ -198,12 +199,14 @@ export class GoogleMapsClient {
     }
     return (((await response.json()) as AutocompleteResponse).suggestions ?? [])
       .flatMap((s) => (s.placePrediction ? [s.placePrediction] : []))
-      .map((p) => ({
-        id: p.placeId,
-        name: p.structuredFormat?.mainText?.text ?? p.text?.text ?? '',
-        detail: p.structuredFormat?.secondaryText?.text ?? '',
-        kind: kindOf(p.types ?? []),
-      }))
+      .map((p) => {
+        const name = p.structuredFormat?.mainText?.text ?? p.text?.text ?? '';
+        const detail = p.structuredFormat?.secondaryText?.text ?? '';
+        const kind = kindOf(p.types ?? []);
+        // A name shared by cities in several countries carries its country ("Córdoba, Spain"), so the
+        // flight and stay searches downstream find the one that was picked and not just any namesake.
+        return { id: p.placeId, name: kind === 'city' ? qualifyCity(name, detail) : name, detail, kind };
+      })
       .filter((c) => c.name !== '');
   }
 
