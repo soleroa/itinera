@@ -160,7 +160,8 @@ Each search uses one from the SerpApi quota.
 ### Running the tests
 
 ```bash
-npm test   # compiles to .test-dist/ and runs node --test on *.spec.ts
+npm test        # compiles to .test-dist/ and runs node --test on *.spec.ts
+npm run lint    # oxlint (correctness rules)
 ```
 
 ### Trying the planner

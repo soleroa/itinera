@@ -118,7 +118,7 @@ itinera/
 
 ### Requirements
 
-- **Node.js >= 22.12** (the flights package is ESM and loaded with `require(esm)`).
+- **Node.js >= 22.12** (the flights package is ESM and loaded with `require(esm)`); `.nvmrc` pins 22, so `nvm use` is enough.
 - A **SerpApi API key** ([serpapi.com](https://serpapi.com/manage-api-key); the
   free plan has a monthly search quota). Each combination search uses one hotel
   search, plus up to three more when trying alternatives.
@@ -182,7 +182,8 @@ in USD.
 ### Tests
 
 ```bash
-cd backend && npm test        # 120+ tests: unit plus end-to-end over HTTP (Node's built-in runner)
+cd backend && npm test        # 150+ tests: unit plus end-to-end over HTTP (Node's built-in runner)
+cd backend && npm run lint    # oxlint
 cd frontend && npm test       # 70 tests: client code, hooks and components (Vitest + Testing Library)
 cd frontend && npm run test:e2e  # 6 browser tests (Playwright, Chromium): the whole flow in the real UI
 cd frontend && npm run lint   # oxlint; `npm run build` also type-checks
@@ -194,7 +195,9 @@ and call it over HTTP: validation, rate limiting, analytics and the whole share-
 fakes, so they need no keys, no network and no database.
 
 The same checks run on every push and pull request through GitHub Actions
-([ci.yml](.github/workflows/ci.yml)).
+([ci.yml](.github/workflows/ci.yml)), together with `npm audit` on the production dependencies of
+both projects (high or critical advisories fail the build). Dependabot opens a weekly pull request
+per folder for outdated dependencies ([dependabot.yml](.github/dependabot.yml)).
 
 The browser tests ([frontend/e2e](frontend/e2e)) drive the real UI in Chromium against the real
 backend, started on their own ports with canned Google and SerpApi answers
