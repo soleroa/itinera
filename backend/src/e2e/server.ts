@@ -62,8 +62,31 @@ const HOTELS = ['Hotel Patagonia', 'Hostel Andino', 'Gran Lago'].map((name, i) =
   id: `hotel-${i}`,
 }));
 
+const isoIn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
 startApp(
   {
+    // Stands in for the model that reads "a week in Italy for two" (no key, no network): any
+    // sentence that mentions the weather is "not a trip", anything else is the same Italian trip.
+    parser: {
+      parse: async (params) => {
+        const request = String((params.messages as Array<{ content: string }>)[0].content);
+        if (/weather/i.test(request)) return { parsed_output: null, stop_reason: 'refusal' };
+        return {
+          stop_reason: 'end_turn',
+          parsed_output: {
+            scope: 'full',
+            origin: 'Buenos Aires',
+            stops: [{ city: 'Rome', nights: null }, { city: 'Florence', nights: null }],
+            departure: isoIn(60),
+            returnDate: isoIn(66),
+            travelers: 2,
+            maxBudgetUsd: 6000,
+            note: 'We picked Rome and Florence for Italy.',
+          },
+        };
+      },
+    },
     flights: {
       // Several cities: the way back is searched apart, so each flight offers a few returns to pick from.
       execute: async (input: Record<string, unknown>) => ({

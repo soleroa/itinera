@@ -3,7 +3,8 @@
 Itinera's API: it searches real flights and accommodation, builds combinations that fit the
 budget (`POST /trips/options`), plans the days of each city (`/trips/itinerary`) and stores trips
 so they can be shared by link (`/trips/saved`). It **uses no LLM**: everything is computed by code
-from what Google Flights, Google Hotels (SerpApi) and Google Maps return.
+from what Google Flights, Google Hotels (SerpApi) and Google Maps return. The one model in the
+app only reads a traveler's sentence into form fields (`POST /trips/parse`, optional).
 
 The frontend (React + Vite + Tailwind) lives in `../frontend` — see
 [frontend/README.md](../frontend/README.md).
@@ -47,6 +48,23 @@ as bus stops, so suggestions come straight from Google's ranking.)
 | `itinerary.service.ts` | Locates the hotel and places, splits them into days, orders each day from the hotel and times every leg. Tries `TRANSIT`, then `WALK` (or `DRIVE` when the walk is over 30 min and driving is faster); legs over 30 min add a warning but the place is kept. A leg with no route at all stays `null` rather than being invented. `transfer` links two cities of a multi-city trip: `TRANSIT`, then `DRIVE`, never walking, planned for tomorrow at 09:00 UTC |
 | `itinerary.controller.ts` | `GET /trips/places/autocomplete?q=` (suggestions for the destination and origin fields: cities, regions and countries, each with a `kind`; biased toward Argentina but not restricted to it), `POST /trips/places/suggest`, `POST /trips/transfer` (`{from, to}`), `POST /trips/itinerary` |
 
+### Describing a trip in words (`src/trip-parser/`)
+
+`POST /trips/parse {text}` turns "a week in Italy in May for two, 4000 dollars, from Buenos Aires"
+into the fields of the search form. It is the only place a model is used, and the model **only reads**:
+
+| Piece | Responsibility |
+|---|---|
+| `trip-parser.schema.ts` | The Zod schema of the answer; every field the text does not state is `null`, so nothing is invented |
+| `trip-parser.service.ts` | One Messages call (`@anthropic-ai/sdk`, structured output through `output_config.format`, effort `low`, the server-side refusal fallback on). A refusal or an answer that is not a trip is a 422; an API failure is a 502 that does not leak its message; no key is a 503 |
+| `sanitize.ts` | Pure code that distrusts the answer: dates must exist and not be in the past, the return after the departure, travelers 1-9, a positive budget, at most four distinct cities, nights per city only if they add up |
+| `trip-parser.controller.ts` | `GET /trips/parse` (`{enabled}`, so the frontend can hide the box) and `POST /trips/parse`, 10 per minute per IP because each call costs a model request. Text is 8-600 characters |
+
+The result only *prefills* the form: the traveler reviews every field and `POST /trips/options`
+validates the request again as always. The system prompt tells the model the text is data, not
+instructions. `ANTHROPIC_MODEL` picks the model (default `claude-opus-5-5`); credentials come from
+`ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`); the feature is on only when one of them is set.
+
 ### Saved trips and the database (`src/saved-trips/`, `src/database/`, `migrations/`)
 
 PostgreSQL is optional. Without `DATABASE_URL` the pool is `null`, the saved-trips endpoints answer
@@ -89,6 +107,7 @@ backend/
 │   │   ├── combinations.ts        → combinations, cheapest / balanced / best, recommended choices
 │   │   ├── planner.controller.ts  → POST /trips/options
 │   │   └── planner.module.ts
+│   ├── trip-parser/               → describe a trip in words: schema, sanitizing, Claude call
 │   ├── itinerary/
 │   │   ├── geo.ts                 → distance, clustering by day, nearest-neighbor order
 │   │   ├── google-maps.client.ts  → Places + Routes
@@ -123,6 +142,8 @@ Environment variables:
 |---|---|---|
 | `SERPAPI_KEY` | — | **Required.** Accommodation. Get one at [serpapi.com](https://serpapi.com/manage-api-key) (free plan with a monthly quota) |
 | `GOOGLE_MAPS_API_KEY` | — | Required for the itinerary: Places API (New) + Routes API |
+| `ANTHROPIC_API_KEY` | — | Optional: enables `POST /trips/parse`. Without it the endpoint answers 503 |
+| `ANTHROPIC_MODEL` | `claude-opus-5-5` | Which Claude model reads the sentence |
 | `POSTHOG_KEY` / `POSTHOG_HOST` | — / `https://us.i.posthog.com` | Optional server analytics (`src/analytics/`) |
 | `PORT` | `3001` | Server port |
 | `SERPAPI_BASE_URL` | `https://serpapi.com/search.json` | SerpApi endpoint |

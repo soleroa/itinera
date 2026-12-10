@@ -372,3 +372,62 @@ describe('rate limiting', () => {
     assert.deepEqual(statuses, [200, 200, 200, 429, 429]);
   });
 });
+
+describe('POST /trips/parse', () => {
+  const understood = {
+    scope: 'full',
+    origin: 'Buenos Aires',
+    stops: [{ city: 'Rome', nights: null }, { city: 'Florence', nights: null }],
+    departure: '2099-05-10',
+    returnDate: '2099-05-17',
+    travelers: 2,
+    maxBudgetUsd: 4000,
+    note: 'We picked Rome and Florence for Italy.',
+  };
+
+  it('turns a sentence into form fields, after sanitizing the model answer', async () => {
+    const seen: Array<Record<string, any>> = [];
+    await start({
+      parser: { parse: async (params) => (seen.push(params), { parsed_output: { ...understood, travelers: 99 }, stop_reason: 'end_turn' }) },
+    });
+    assert.deepEqual((await app!.call('GET', '/trips/parse')).body, { enabled: true });
+
+    const res = await app!.call('POST', '/trips/parse', { text: 'A week in Italy in May for two, 4000 dollars' });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.trip.origin, 'Buenos Aires');
+    assert.equal(res.body.trip.travelers, null, 'an impossible number of travelers is dropped');
+    assert.deepEqual(res.body.trip.stops.map((s: any) => s.city), ['Rome', 'Florence']);
+    assert.match(seen[0].messages[0].content, /A week in Italy in May/);
+  });
+
+  it('is off without a key: the status says so and parsing answers 503', async () => {
+    await start();
+    assert.deepEqual((await app!.call('GET', '/trips/parse')).body, { enabled: false });
+    assert.equal((await app!.call('POST', '/trips/parse', { text: 'A week in Rome in May' })).status, 503);
+  });
+
+  it('rejects bad text before spending a model call', async () => {
+    let calls = 0;
+    await start({ parser: { parse: async () => (calls++, { parsed_output: understood }) } });
+    for (const body of [{}, { text: 'hi' }, { text: 'x'.repeat(700) }, [], { text: 12345678 }]) {
+      assert.equal((await app!.call('POST', '/trips/parse', body)).status, 400);
+    }
+    assert.equal(calls, 0);
+  });
+
+  it('answers 422 when it cannot read a trip, and 502 when the model is down', async () => {
+    await start({ parser: { parse: async () => ({ parsed_output: null, stop_reason: 'refusal' }) } });
+    assert.equal((await app!.call('POST', '/trips/parse', { text: 'Something that is not a trip' })).status, 422);
+    await app!.close();
+    await start({ parser: { parse: async () => { throw new Error('boom'); } } });
+    assert.equal((await app!.call('POST', '/trips/parse', { text: 'A week in Rome in May' })).status, 502);
+  });
+
+  it('limits each client to 10 parses a minute, since each one costs a model call', async () => {
+    await start({ parser: { parse: async () => ({ parsed_output: understood }) } });
+    const statuses: number[] = [];
+    for (let i = 0; i < 12; i++) statuses.push((await app!.call('POST', '/trips/parse', { text: 'A week in Rome in May' })).status);
+    assert.equal(statuses.filter((s) => s === 201).length, 10);
+    assert.deepEqual(statuses.slice(10), [429, 429]);
+  });
+});

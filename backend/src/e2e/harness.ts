@@ -16,6 +16,8 @@ import { PlannerController } from '../planner/planner.controller';
 import { TripPlannerService } from '../planner/trip-planner.service';
 import { SavedTripsController } from '../saved-trips/saved-trips.controller';
 import { SavedTripsService } from '../saved-trips/saved-trips.service';
+import { TripParserController } from '../trip-parser/trip-parser.controller';
+import { TRIP_PARSER_CLIENT, TripParserClient, TripParserService } from '../trip-parser/trip-parser.service';
 import { SAVED_TRIPS_STORE, SavedTripData, SavedTripRow, SavedTripsStore } from '../saved-trips/saved-trips.store';
 
 /** An in-memory stand-in for PostgreSQL. */
@@ -45,6 +47,8 @@ export interface Fakes {
   accommodation: { execute: (input: Record<string, unknown>) => Promise<unknown> };
   maps: Partial<Record<keyof GoogleMapsClient, (...args: any[]) => unknown>>;
   store: MemoryStore;
+  /** The model behind `POST /trips/parse`; null means it is not configured. */
+  parser: TripParserClient | null;
   /** Every captured analytics event. */
   events: Array<{ event: string; properties?: Record<string, unknown> }>;
 }
@@ -68,18 +72,21 @@ export async function startApp(overrides: Partial<Fakes> = {}, limit = 1000, por
     accommodation: { execute: async () => ({ accommodations: [] }) },
     maps: {},
     store: new MemoryStore(),
+    parser: null,
     events,
     ...overrides,
   };
 
   @Module({
     imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit }])],
-    controllers: [PlannerController, ItineraryController, SavedTripsController],
+    controllers: [PlannerController, ItineraryController, SavedTripsController, TripParserController],
     providers: [
       TripPlannerService,
       ItineraryService,
       PlaceSuggesterService,
       SavedTripsService,
+      TripParserService,
+      { provide: TRIP_PARSER_CLIENT, useValue: fakes.parser },
       { provide: FlightsTool, useValue: fakes.flights },
       { provide: AccommodationTool, useValue: fakes.accommodation },
       // A Proxy, so each test decides which Google calls exist; calling an unplanned one fails loudly.
