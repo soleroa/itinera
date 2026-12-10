@@ -16,10 +16,9 @@ npm install
 npm run dev   # http://localhost:5173
 ```
 
-In development, Vite proxies `/trips` and `/agent` to `http://localhost:3001`
+In development, Vite proxies `/trips` to `http://localhost:3001`
 (see `vite.config.ts`), so nothing else needs configuring. To point at another
-backend (for example in production), set `VITE_TRIPS_URL` (and `VITE_API_URL`
-for the agent) — see `.env.example`.
+backend (for example in production), set `VITE_TRIPS_URL` and `VITE_TRIPS_BASE_URL` — see `.env.example`.
 
 ## Analytics (PostHog)
 
@@ -74,7 +73,6 @@ src/
 │   ├── saved-trips.ts         → saved trips in localStorage (with migration of the older single-city format)
 │   ├── places-client.ts       → fetch to /trips/places/autocomplete
 │   ├── popular-cities.ts      → short fixed list of well-known cities per country/region
-│   ├── agent-client.ts        → fetch to POST /agent (ReAct agent, currently unused in the UI)
 │   ├── destination-photo.ts   → destination photo from Wikipedia
 │   └── format.ts              → USD, date and duration formatting
 └── types.ts                   → request and response types

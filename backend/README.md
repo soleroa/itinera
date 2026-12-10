@@ -1,33 +1,26 @@
 # Itinera — backend
 
-Itinera's API. It has two independent paths:
-
-1. **Deterministic planner** (`POST /trips/options`): searches real flights and
-   accommodation and builds combinations that fit the budget. It **uses no LLM**
-   and is what the frontend consumes.
-2. **ReAct agent** (`POST /agent`): from a natural-language request it reasons →
-   calls a tool → observes → repeats → answers. Needs Ollama. The frontend no
-   longer uses it; it is kept as a working example of the agent pattern and is off
-   unless `ENABLE_AGENT=true`.
+Itinera's API: it searches real flights and accommodation, builds combinations that fit the
+budget (`POST /trips/options`), plans the days of each city (`/trips/itinerary`) and stores trips
+so they can be shared by link (`/trips/saved`). It **uses no LLM**: everything is computed by code
+from what Google Flights, Google Hotels (SerpApi) and Google Maps return.
 
 The frontend (React + Vite + Tailwind) lives in `../frontend` — see
 [frontend/README.md](../frontend/README.md).
 
 ## Stack
 
-- **NestJS + TypeScript**
-- **LLM**: local Ollama (`qwen3:8b`, free for development). The `LlmProvider`
-  contract allows adding another provider (e.g. the Anthropic API) without
-  rewriting the agent logic — see
-  [Why `LlmProvider` lives in `agent/`](#why-llmprovider-lives-in-agent).
+- **NestJS + TypeScript** (strict), Node >= 22.12
+- **PostgreSQL** (optional) for saved trips; **Google Places/Routes**, **SerpApi** and **fli-js**
+  (Google Flights) for the data
 
 ## Architecture
 
 ### The planner (`src/planner/`)
 
-Principle: **anything verifiable is computed by code**, not by the model. An 8B
-LLM adds badly and invents prices, so the budget is checked against the real
-prices from the APIs. All amounts are in USD.
+Principle: **anything verifiable is computed by code**, not by a model. A small LLM adds badly and
+invents prices (the project began as an agent on a local `qwen3:8b`, since removed), so the budget is
+checked against the real prices from the APIs. All amounts are in USD.
 
 | File | Responsibility |
 |---|---|
@@ -35,15 +28,14 @@ prices from the APIs. All amounts are in USD.
 | `combinations.ts` | Pure functions: every flight + one-stay-per-city combination, selection of **cheapest** (lowest total), **balanced** (best quality/price) and **best** (highest quality), and `buildChoices`: the lists of flights and stays offered (8 each) with one recommended in each. Quality = average stay quality (rating + 0.3 × stars) − 0.5 × stops |
 | `planner.controller.ts` | `POST /trips/options` |
 
-The planner reuses `FlightsTool` and `AccommodationTool` by calling them directly
-(with the internal `maxResults` parameter, which is not in the schema the LLM sees).
+The planner calls `FlightsTool` and `AccommodationTool` directly (`ToolsModule`).
 
 ### The itinerary (`src/itinerary/`)
 
 Same principle: grouping, ordering and timing are computed by code, and every place comes
 from Google Places, so nothing is invented. (An earlier version asked a local LLM to
-propose places; qwen3:8b returned namesakes in other cities and non-attractions such
-as bus stops, so suggestions now come straight from Google's ranking.)
+propose places; it returned namesakes in other cities and non-attractions such
+as bus stops, so suggestions come straight from Google's ranking.)
 
 | File | Responsibility |
 |---|---|
@@ -78,98 +70,11 @@ Every call to Google Maps or SerpApi costs quota or money, so the API is defende
 
 | Piece | What it does |
 |---|---|
-| `common/http.ts` | `fetchWithTimeout`: aborts any outside call after `HTTP_TIMEOUT_MS` (default 15 s; Ollama gets `OLLAMA_TIMEOUT_MS`, 5 min). Flights searches (fli-js takes no abort signal) are raced against a timer in `flights.tool.ts` |
+| `common/http.ts` | `fetchWithTimeout`: aborts any outside call after `HTTP_TIMEOUT_MS` (default 15 s). Flights searches (fli-js takes no abort signal) are raced against a timer in `flights.tool.ts` |
 | `common/ttl-cache.ts` | In-memory cache with a TTL and a size cap; concurrent identical calls share one request and failures are never cached. Used for hotels (30 min), autocomplete (1 h), places and attractions (24 h) and routes (1 h). Lost on restart and not shared between instances |
 | `common/validation.ts` | `cleanText`, `requireText`, `asObject`: bad input (non-text fields, oversized text, non-object bodies) answers 400 instead of crashing. The planner also caps travelers (9) and trip length (30 nights) |
-| `app.module.ts` | `@nestjs/throttler` limits each IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_TTL_MS`, default 30 per minute, HTTP 429 beyond). `AgentModule` is only mounted with `ENABLE_AGENT=true` |
+| `app.module.ts` | `@nestjs/throttler` limits each IP (`RATE_LIMIT_MAX` per `RATE_LIMIT_TTL_MS`, default 30 per minute, HTTP 429 beyond). |
 | `main.ts` | `CORS_ORIGIN` allowlist (any origin when unset) and `TRUST_PROXY` for rate limits behind a reverse proxy |
-
-### The agent's three modules
-
-| Module | Responsibility | What it does NOT know |
-|---|---|---|
-| `AgentModule` | The ReAct loop: reasons, decides, orchestrates | Whether the LLM is Ollama or Anthropic, or how each tool works inside |
-| `LlmModule` | Talks to a model (Ollama or Anthropic) and turns its reply into a generic decision | What an itinerary is; it does not run tools |
-| `ToolsModule` | Exposes the actions the agent can run (weather, flights, accommodation) | Anything about LLMs or the loop |
-
-They are separate Nest modules (not loose folders) so dependencies between
-domains are explicit through `imports`/`exports` — if `ToolsModule` tried to
-import something from `AgentModule`, it would be a visible alarm in the code,
-not a silent import.
-
-### The `Tool` contract (`src/common/tool.interface.ts`)
-
-```ts
-export interface ToolDefinition {
-  name: string;
-  description: string;
-  inputSchema: JsonSchemaObject; // JSON Schema, object at the root
-}
-
-export interface Tool<TInput = unknown, TOutput = unknown> extends ToolDefinition {
-  execute(input: TInput): Promise<TOutput>;
-}
-```
-
-- **`ToolDefinition` separate from `Tool`**: `LlmModule` only needs the
-  declarative part (name, description, schema) to build the payload for the model
-  — it never executes anything. `AgentModule` is the one that runs `execute()`
-  when the LLM decides to call a tool.
-- **Lives in `common/`, not in `tools/` or `llm/`**: it is a contract between two
-  peers (`ToolsModule` and `LlmModule`) and neither "owns" the type. Both import
-  it from a neutral place.
-
-### Why `LlmProvider` lives in `agent/`
-
-```ts
-// src/agent/llm-provider.ts
-export abstract class LlmProvider {
-  abstract decide(messages: LlmMessage[], tools: ToolDefinition[]): Promise<LlmDecision>;
-}
-```
-
-Unlike `Tool`, this is not a relationship between peers: it is something
-`AgentModule` **needs** in order to work, and `LlmModule` **implements**. It is
-classic dependency inversion — the high-level module (the loop, which holds the
-business logic) defines what it needs; the low-level module (an implementation
-detail: "Ollama today, Anthropic tomorrow") adapts to that definition. That is
-why the file lives in `agent/`, and `OllamaProvider` (in `llm/`) implements it,
-not the other way around.
-
-It is an `abstract class` and not an `interface` because TypeScript interfaces
-disappear at runtime and Nest cannot use them as dependency-injection tokens. The
-abstract class survives and serves as the token: `ReactAgentService` asks for
-`private readonly llm: LlmProvider` in its constructor without knowing (or being
-able to know) which implementation is behind it. That decision is made once, in
-`llm.module.ts`:
-
-```ts
-providers: [{ provide: LlmProvider, useClass: OllamaProvider }],
-```
-
-### The ReAct loop (`src/agent/react-agent.service.ts`)
-
-```
-POST /agent {"message": "..."}
-  → ReactAgentService.run()
-      → messages = [{role: user, content: "..."}]
-      → repeat up to 5 times:
-          1. llm.decide(messages, tools)              → LlmProvider
-          2. if it decides "final_answer"             → return the text, done
-          3. if it decides "tool_call"                → look the tool up in
-             ToolRegistryService, run it, append the result as a
-             role:"tool" message (ReAct's Observation), repeat
-```
-
-If it goes past the turn limit without a final answer it throws (no graceful
-handling yet — intentionally the simplest possible loop).
-
-### Tool registry (`src/tools/tool-registry.service.ts`)
-
-For now `ToolRegistryService` receives each tool through its constructor. With a
-few tools that is the simplest and most explicit option. With more, that
-parameter list will grow, and then it will need to move to Nest's multi-injection
-pattern (a shared token with an array of tools) — deliberately left open for now.
 
 ## Folder structure
 
@@ -178,8 +83,7 @@ backend/
 ├── src/
 │   ├── main.ts                    → bootstrap, listens on PORT (default 3001)
 │   ├── app.module.ts              → root module
-│   ├── common/
-│   │   └── tool.interface.ts      → Tool / ToolDefinition contract
+│   ├── common/                    → http timeouts, TTL cache, input validation
 │   ├── planner/
 │   │   ├── trip-planner.service.ts → budget-aware combinations + alternatives
 │   │   ├── combinations.ts        → combinations, cheapest / balanced / best, recommended choices
@@ -193,21 +97,11 @@ backend/
 │   │   ├── itinerary.service.ts   → days, legs and warnings
 │   │   ├── itinerary.controller.ts → /trips/places/*, /trips/transfer, /trips/itinerary
 │   │   └── itinerary.module.ts
-│   ├── agent/
-│   │   ├── llm-provider.ts        → LlmProvider contract (abstract class)
-│   │   ├── react-agent.service.ts → the ReAct loop
-│   │   ├── agent.controller.ts    → POST /agent
-│   │   └── agent.module.ts
-│   ├── llm/
-│   │   ├── ollama.provider.ts     → LlmProvider implementation via Ollama
-│   │   └── llm.module.ts          → decides which implementation to use
 │   └── tools/
-│       ├── weather.tool.ts        → weather tool (hardcoded, no real API)
-│       ├── accommodation.tool.ts  → accommodation tool, real Google Hotels prices
+│       ├── accommodation.tool.ts  → accommodation search, real Google Hotels prices
 │       ├── serpapi-hotels-client.ts → SerpApi client (google_hotels engine)
-│       ├── flights.tool.ts        → flights tool, via Google Flights (fli-js); round trip or open-jaw
+│       ├── flights.tool.ts        → flights search via Google Flights (fli-js); round trip or open-jaw
 │       ├── airports.ts            → hand-picked airports for international cities (fli-js confuses namesakes)
-│       ├── tool-registry.service.ts
 │       └── tools.module.ts
 └── vendor/
     └── fli-js/                    → vendored fli-js build (see VENDORED.md)
@@ -232,15 +126,12 @@ Environment variables:
 | `POSTHOG_KEY` / `POSTHOG_HOST` | — / `https://us.i.posthog.com` | Optional server analytics (`src/analytics/`) |
 | `PORT` | `3001` | Server port |
 | `SERPAPI_BASE_URL` | `https://serpapi.com/search.json` | SerpApi endpoint |
-| `OLLAMA_BASE_URL` | `http://localhost:11434` | `/agent` only: where Ollama is |
-| `OLLAMA_MODEL` | `qwen3:8b` | `/agent` only: which model to ask for |
 | `DATABASE_URL` | none | PostgreSQL connection string; without it trips are not saved on the server |
 | `DATABASE_POOL_MAX` | `10` | Connections in the pool |
-| `ENABLE_AGENT` | off | `true` exposes `POST /agent` |
 | `CORS_ORIGIN` | any origin | Comma-separated allowlist |
 | `TRUST_PROXY` | off | Set behind a reverse proxy |
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_TTL_MS` | `30` / `60000` | Per-IP rate limit |
-| `HTTP_TIMEOUT_MS` / `OLLAMA_TIMEOUT_MS` | `15000` / `300000` | Timeouts for outside calls |
+| `HTTP_TIMEOUT_MS` | `15000` | Timeout for each outside call |
 
 Without `SERPAPI_KEY`, accommodation search fails (there is no placeholder data).
 Each search uses one from the SerpApi quota.
@@ -284,17 +175,6 @@ curl -X POST http://localhost:3001/trips/itinerary \
   -d '{"destination":"Bariloche","hotel":"Hotel Edelweiss","days":3,"places":["Cerro Campanario","Cerro Catedral","Centro Cívico"]}'
 ```
 
-### Trying the agent (optional)
-
-Requires [Ollama](https://ollama.com) with `qwen3:8b`:
-
-```bash
-brew install ollama && brew services start ollama && ollama pull qwen3:8b
-curl -X POST http://localhost:3001/agent \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"What is the weather like in Bariloche?"}'
-```
-
 ## Current status
 
 **Done:**
@@ -305,19 +185,17 @@ curl -X POST http://localhost:3001/agent \
 - Unit tests (`npm test`, Node's built-in runner, run in CI): combinations, geometry,
   attractions, airports, itinerary, validation, cache, timeouts and the Google Maps and
   SerpApi clients against a mocked `fetch`
-- Timeouts, in-memory caching, per-IP rate limiting, input validation and an opt-in agent
+- Timeouts, in-memory caching, per-IP rate limiting, input validation
 - Deterministic planner (`POST /trips/options`): flight + accommodation
   combinations within a USD budget, cheaper alternatives and a notice of what the
   budget does not cover
-- Flights tool (`search_flights`) via Google Flights with
+- Flights search via Google Flights with
   [fli-js](vendor/fli-js/VENDORED.md): no API key, city → airports, one-way or
   round trip. It is unofficial scraping: it can break if Google changes its format
-- Accommodation tool (`search_accommodation`) via Google Hotels with
+- Accommodation search via Google Hotels with
   [SerpApi](https://serpapi.com): real prices and availability, with a link to
   each property's site
-- ReAct agent with `OllamaProvider`, and a hardcoded weather tool (no real API)
 
 **Pending:**
 - Try the itinerary against the live Google APIs in more cities
 - Caching and per-user limits to control API costs
-- Better error handling in the agent loop

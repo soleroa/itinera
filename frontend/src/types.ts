@@ -61,12 +61,6 @@ export interface Accommodation {
   link: string;
 }
 
-export interface AgentResponse {
-  answer: string;
-  flights: Flight[];
-  accommodations: Accommodation[];
-}
-
 export type OptionLevel = 'cheapest' | 'balanced' | 'best' | 'custom';
 
 /** A flight or stay offered for choosing; `recommended` marks our pick. */

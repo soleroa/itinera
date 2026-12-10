@@ -111,7 +111,7 @@ export class ItineraryService {
       throw new BadRequestException('None of the places could be found.');
     }
 
-    // Grouping and ordering are done in code (not by the LLM); Routes only prices the legs.
+    // Grouping and ordering are done in code in code; Routes only prices the legs.
     const groups = clusterIntoDays([...unique.values()], req.days)
       .map((group) => nearestNeighborOrder(hotel, group));
 

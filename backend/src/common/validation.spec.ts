@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { BadRequestException } from '@nestjs/common';
 import { asObject, cleanText, requireText } from './validation';
 import { TripPlannerService } from '../planner/trip-planner.service';
-import { agentEnabled } from '../app.module';
 import { withTimeout } from '../tools/flights.tool';
 
 describe('validation helpers', () => {
@@ -59,14 +58,6 @@ describe('TripPlannerService.validate hardening', () => {
 
   it('rejects a non-finite budget', () => {
     assert.throws(() => planner.validate({ ...valid, maxBudget: Infinity }), BadRequestException);
-  });
-});
-
-describe('agentEnabled', () => {
-  it('is off unless ENABLE_AGENT=true', () => {
-    assert.equal(agentEnabled({}), false);
-    assert.equal(agentEnabled({ ENABLE_AGENT: 'false' }), false);
-    assert.equal(agentEnabled({ ENABLE_AGENT: 'true' }), true);
   });
 });
 

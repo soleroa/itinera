@@ -71,7 +71,7 @@ closest options, tells you by how much you are over and suggests cheaper variant
 Form (React)
    │  POST /trips/options  { scope?, origin, destination, stops?, departure, returnDate, travelers, maxBudget }
    ▼
-TripPlannerService (NestJS, no LLM)
+TripPlannerService (NestJS)
    ├─ FlightsTool        → Google Flights (fli-js)      ┐ in parallel
    ├─ AccommodationTool  → Google Hotels (SerpApi), one  ┘ search per city
    └─ combinations.ts    → builds flight + one-stay-per-city combinations, filters by
@@ -83,13 +83,11 @@ Chosen option → POST /trips/places/suggest   (Google Places' top attractions)
 ```
 
 **Core design decision:** anything verifiable is computed by code, not by a
-language model. A small LLM (the project started with `qwen3:8b`) adds badly and
-invents prices, so sums and the budget filter are deterministic and run on the
-prices the APIs return.
-
-The repo also keeps the original agent (ReAct pattern, `POST /agent`), which uses
-a local LLM with tools. The frontend no longer uses it; it is kept as a working
-example of the agent pattern and is **disabled by default** (set `ENABLE_AGENT=true`). Details in [backend/README.md](backend/README.md).
+language model. There is no LLM anywhere in the app: sums, the budget filter, the grouping of
+places into days and their order are deterministic and run on the prices and places the APIs
+return. (The project started as a ReAct agent on a local `qwen3:8b`; a small model added badly,
+invented prices and proposed namesake places in other cities, so it was removed. It is still in
+the git history.) Details in [backend/README.md](backend/README.md).
 
 ## Sharing trips
 
@@ -104,7 +102,7 @@ the browser and the Share button simply does not appear.
 
 ```
 itinera/
-├── backend/    → NestJS API: deterministic planner + ReAct agent + saved trips (PostgreSQL)
+├── backend/    → NestJS API: deterministic planner, itinerary and saved trips (PostgreSQL)
 ├── frontend/   → React + Vite + Tailwind UI (guided form and results)
 └── docker-compose.yml  → local PostgreSQL for development
 ```
@@ -120,8 +118,6 @@ itinera/
 - A **Google Maps Platform API key** with *Places API (New)* and *Routes API*
   enabled, only for the day-by-day itinerary. Without it, flight and hotel search
   still works.
-- **Ollama** only for the legacy agent (`/agent`); neither the planner nor the
-  itinerary needs it.
 
 ### 1. Backend
 
@@ -151,7 +147,7 @@ npm install
 npm run dev               # http://localhost:5173
 ```
 
-In development, Vite forwards `/trips` and `/agent` to the backend at
+In development, Vite forwards `/trips` to the backend at
 `localhost:3001`, so no further configuration is needed.
 
 ### Trying the API directly
@@ -211,8 +207,6 @@ Backend variables (`backend/.env`):
 | `POSTHOG_KEY` / `POSTHOG_HOST` | No | — / `https://us.i.posthog.com` | Server analytics; off without a key |
 | `PORT` | No | `3001` | Server port |
 | `SERPAPI_BASE_URL` | No | `https://serpapi.com/search.json` | SerpApi endpoint |
-| `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | No | `http://localhost:11434` / `qwen3:8b` | `/agent` only |
-| `ENABLE_AGENT` | No | off | Set to `true` to expose the legacy `POST /agent` |
 | `CORS_ORIGIN` | No | any origin | Comma-separated allowlist of frontend origins |
 | `TRUST_PROXY` | No | off | Set (e.g. `1`) behind a reverse proxy so rate limits see real client IPs |
 | `RATE_LIMIT_MAX` / `RATE_LIMIT_TTL_MS` | No | `30` / `60000` | Requests per IP per window (HTTP 429 beyond it) |

@@ -207,7 +207,7 @@ export class TripPlannerService {
       ),
     ]);
 
-    // All math is done in USD, which is what the APIs return; it is verified here, not by an LLM.
+    // All math is done in USD, which is what the APIs return; it is checked here in code.
     const usd = (m: { currency: string }) => m.currency === 'USD';
     // Null means flights were not asked for (stays only).
     const usdFlights = flights ? flights.flights.filter(usd) : null;

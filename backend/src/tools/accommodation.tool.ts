@@ -1,5 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { JsonSchemaObject, Tool } from '../common/tool.interface';
 import { SerpApiHotelsClient } from './serpapi-hotels-client';
 
 interface AccommodationInput {
@@ -8,7 +7,7 @@ interface AccommodationInput {
   checkOut: string;
   guests?: number;
   maxPricePerNight?: number;
-  /** Internal (not in the LLM schema): result cap, default 5. */
+  /** Result cap, default 5. */
   maxResults?: number;
 }
 
@@ -33,40 +32,7 @@ export interface AccommodationOutput {
 }
 
 @Injectable()
-export class AccommodationTool
-  implements Tool<AccommodationInput, AccommodationOutput>
-{
-  name = 'search_accommodation';
-  description =
-    'Searches available accommodation in a city for a date range, ' +
-    'optionally filtering by maximum price per night. Prices are in USD.';
-  inputSchema: JsonSchemaObject = {
-    type: 'object',
-    properties: {
-      city: {
-        type: 'string',
-        description: 'City name, e.g. Bariloche',
-      },
-      checkIn: {
-        type: 'string',
-        description: 'Check-in date in YYYY-MM-DD format',
-      },
-      checkOut: {
-        type: 'string',
-        description: 'Check-out date in YYYY-MM-DD format',
-      },
-      guests: {
-        type: 'number',
-        description: 'Number of adult guests (optional, default 2)',
-      },
-      maxPricePerNight: {
-        type: 'number',
-        description: 'Maximum price per night in USD (optional)',
-      },
-    },
-    required: ['city', 'checkIn', 'checkOut'],
-  };
-
+export class AccommodationTool {
   constructor(private readonly hotels: SerpApiHotelsClient) {}
 
   async execute(input: AccommodationInput): Promise<AccommodationOutput> {

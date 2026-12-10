@@ -10,7 +10,6 @@ import {
   googleFlightsUrl,
   searchAirports,
 } from 'fli-js';
-import { JsonSchemaObject, Tool } from '../common/tool.interface';
 import { resolveKnownAirports } from './airports';
 import { DEFAULT_TIMEOUT_MS } from '../common/http';
 
@@ -35,7 +34,7 @@ interface FlightsInput {
   returnFrom?: string;
   passengers?: number;
   maxTotalPrice?: number;
-  /** Internal (not in the LLM schema): result cap, default 5. */
+  /** Result cap, default 5. */
   maxResults?: number;
 }
 
@@ -77,42 +76,7 @@ const MAX_RESULTS = 5;
 const MAX_RETURNS = 5;
 
 @Injectable()
-export class FlightsTool implements Tool<FlightsInput, FlightsOutput> {
-  name = 'search_flights';
-  description =
-    'Searches one-way (or round-trip) flights between two cities for a date, ' +
-    'optionally filtering by maximum total price. Returns the cheapest ones. Prices are in USD.';
-  inputSchema: JsonSchemaObject = {
-    type: 'object',
-    properties: {
-      origin: {
-        type: 'string',
-        description: 'Origin city or airport, e.g. Buenos Aires',
-      },
-      destination: {
-        type: 'string',
-        description: 'Destination city or airport, e.g. Bariloche',
-      },
-      departureDate: {
-        type: 'string',
-        description: 'Departure date in YYYY-MM-DD format',
-      },
-      returnDate: {
-        type: 'string',
-        description: 'Return date in YYYY-MM-DD format (optional)',
-      },
-      passengers: {
-        type: 'number',
-        description: 'Number of adult passengers (optional, default 1)',
-      },
-      maxTotalPrice: {
-        type: 'number',
-        description: 'Maximum total price in USD (optional)',
-      },
-    },
-    required: ['origin', 'destination', 'departureDate'],
-  };
-
+export class FlightsTool {
   async execute(input: FlightsInput): Promise<FlightsOutput> {
     const origins = this.resolveAirports(input.origin);
     const destinations = this.resolveAirports(input.destination);

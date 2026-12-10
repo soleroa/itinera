@@ -14,7 +14,6 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/agent': process.env.API_URL ?? 'http://localhost:3001',
       '/trips': process.env.API_URL ?? 'http://localhost:3001',
     },
   },
