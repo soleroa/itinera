@@ -128,3 +128,28 @@ test('a wrong share link explains itself and leads back to planning', async ({ p
   await expect(page.getByText('Your trip, planned')).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
 });
+
+test('on a several-city trip, picks the way back apart from the way out', async ({ page }) => {
+  await page.getByLabel(/Where to/).fill('Ita');
+  await page.getByRole('option', { name: /Italy/ }).click();
+  await page.getByRole('button', { name: '+ Rome' }).click();
+  await page.getByRole('button', { name: '+ Florence' }).click();
+  await page.getByLabel(/Flying from/).fill('Buenos');
+  await page.getByRole('option', { name: /Buenos Aires/ }).click();
+  await page.getByLabel(/Depart/).fill(inDays(60));
+  await page.getByLabel(/Return/).fill(inDays(66));
+  await page.getByRole('button', { name: 'Plan my trip' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Pick your own flight and stay.' })).toBeVisible();
+  const returns = page.getByRole('radiogroup', { name: 'Return flight' });
+  await expect(returns.getByRole('radio')).toHaveCount(3);
+  await expect(returns.getByRole('radio').first()).toHaveAttribute('aria-checked', 'true'); // the cheapest
+
+  await returns.getByRole('radio', { name: /Dusk Air/ }).click();
+  await expect(returns.getByRole('radio', { name: /Dusk Air/ })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Choose this trip →' }).click();
+
+  // The boarding pass of the chosen trip shows the way back that was picked.
+  await expect(page.getByText('Boarding pass')).toBeVisible();
+  await expect(page.getByText(/Back: Dusk Air/)).toBeVisible();
+});

@@ -120,6 +120,42 @@ describe('POST /trips/options', () => {
     assert.equal(res.body.stays.length, 3);
   });
 
+  it('passes the returns of an open-jaw flight through to the traveler, and the pick survives saving', async () => {
+    const returns = [
+      { airline: 'Dawn', price: 200, stops: 1, departure: '2027-05-20T06:00:00+02:00', arrival: '2027-05-20T09:30:00+02:00' },
+      { airline: 'Dusk', price: 410, stops: 0, departure: '2027-05-20T20:00:00+02:00', arrival: '2027-05-20T23:30:00+02:00' },
+    ];
+    await start({
+      flights: {
+        execute: async () => ({
+          flights: [{ ...flight('Out', 700), outboundPrice: 500, totalPrice: 700, returnFlight: returns[0], returns }],
+        }),
+      },
+      accommodation: {
+        execute: async (i) => ({ accommodations: [stay(`Hotel in ${i.city}`, 300)] }),
+      },
+    });
+    const res = await app!.call('POST', '/trips/options', {
+      ...trip,
+      destination: undefined,
+      stops: [{ city: 'Rome', nights: 5 }, { city: 'Venice', nights: 5 }],
+    });
+    assert.equal(res.status, 201);
+    assert.deepEqual(res.body.flights[0].returns.map((r: any) => r.airline), ['Dawn', 'Dusk']);
+    assert.equal(res.body.options[0].flight.returnFlight.airline, 'Dawn');
+
+    // The traveler picks the other return; the saved trip keeps that choice.
+    const chosen = { ...res.body.flights[0], totalPrice: 910, returnFlight: returns[1], returns: undefined };
+    const created = await app!.call('POST', '/trips/saved', {
+      trip: { scope: 'full', stops: [{ city: 'Rome', nights: 5 }, { city: 'Venice', nights: 5 }], departure: '2027-05-10', returnDate: '2027-05-20' },
+      option: { level: 'custom', flight: chosen, accommodations: [{}, {}], total: 1510 },
+      plan: [{ places: null, itinerary: null }, { places: null, itinerary: null }],
+    });
+    const saved = await app!.call('GET', `/trips/saved/${created.body.id}`);
+    assert.equal(saved.body.option.flight.returnFlight.airline, 'Dusk');
+    assert.equal(saved.body.option.flight.returns, undefined);
+  });
+
   it('flights only does not search for stays', async () => {
     let staySearches = 0;
     await start({

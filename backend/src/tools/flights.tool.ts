@@ -39,6 +39,16 @@ interface FlightsInput {
   maxResults?: number;
 }
 
+/** One way back, when the return is searched on its own (several cities, or no round trip on offer). */
+export interface ReturnFlight {
+  airline: string;
+  /** What this leg alone costs, in USD. */
+  price: number;
+  stops: number;
+  departure: string;
+  arrival: string;
+}
+
 export interface Flight {
   airline: string;
   totalPrice: number;
@@ -48,6 +58,14 @@ export interface Flight {
   outboundArrival: string;
   /** Google Flights link with the route and dates preloaded, for booking. */
   link: string;
+  /**
+   * Only when the two ways were searched apart: the outbound alone, the return picked (the cheapest
+   * unless the traveler chose another) and the other returns on offer, cheapest first.
+   * `totalPrice` is `outboundPrice` plus the price of `returnFlight`.
+   */
+  outboundPrice?: number;
+  returnFlight?: ReturnFlight;
+  returns?: ReturnFlight[];
 }
 
 export interface FlightsOutput {
@@ -55,6 +73,8 @@ export interface FlightsOutput {
 }
 
 const MAX_RESULTS = 5;
+/** How many ways back are offered when the return is picked apart from the outbound. */
+const MAX_RETURNS = 5;
 
 @Injectable()
 export class FlightsTool implements Tool<FlightsInput, FlightsOutput> {
@@ -186,19 +206,34 @@ export class FlightsTool implements Tool<FlightsInput, FlightsOutput> {
       );
     }
 
-    const cheapestReturn = Math.min(
-      ...(inbound as FlightResult[]).map(
-        (f) => f.price ?? Number.POSITIVE_INFINITY,
-      ),
-    );
-    return (outbound as FlightResult[]).map((f) =>
-      this.toFlight(
-        f,
-        (f.price ?? Number.NaN) + cheapestReturn,
-        f.currency,
-        link,
-      ),
-    );
+    // The way back does not depend on the way out, so every outbound shares the same list of returns.
+    const returns = (inbound as FlightResult[])
+      .filter((f) => f.price != null && Number.isFinite(f.price))
+      .map((f) => this.toReturn(f))
+      .sort((a, b) => a.price - b.price)
+      .slice(0, MAX_RETURNS);
+    if (returns.length === 0) {
+      throw new Error('Google Flights returned no priced return flights.');
+    }
+    return (outbound as FlightResult[]).map((f) => ({
+      ...this.toFlight(f, (f.price ?? Number.NaN) + returns[0].price, f.currency, link),
+      outboundPrice: f.price ?? Number.NaN,
+      returnFlight: returns[0],
+      returns,
+    }));
+  }
+
+  private toReturn(result: FlightResult): ReturnFlight {
+    const first = result.legs[0];
+    const last = result.legs[result.legs.length - 1];
+    const local = this.localTimes(result);
+    return {
+      airline: result.primary_airline_name ?? first.airline,
+      price: result.price ?? Number.NaN,
+      stops: result.stops,
+      departure: local?.departure ?? first.departure_datetime.toISOString(),
+      arrival: local?.arrival ?? last.arrival_datetime.toISOString(),
+    };
   }
 
   private async search(

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Accommodation, Choice, Flight, TripOption } from '../types';
-import { formatDate, formatUsd } from '../lib/format';
+import { formatDate, formatUsd, returnTimes } from '../lib/format';
 import { Eyebrow } from './Layout';
 import { BudgetMeter, FlightRow, StayRow } from './TripParts';
 
@@ -32,8 +32,21 @@ export function TripCustomPicker({
   const [stayIdx, setStayIdx] = useState<number[]>(() =>
     stays.map((list) => Math.max(0, list.findIndex((s) => s.recommended))),
   );
+  // When the way back is searched apart from the way out, each flight offers several returns; the
+  // cheapest (the first) starts selected. The pick is remembered per flight.
+  const [returnIdx, setReturnIdx] = useState<Record<number, number>>({});
   // Flights are absent for a stays-only search, and stays for a flights-only one.
-  const flight = flights[flightIdx] ?? null;
+  const picked = flights[flightIdx] ?? null;
+  const returns = picked?.returns ?? [];
+  const chosenReturn = returns[returnIdx[flightIdx] ?? 0] ?? picked?.returnFlight;
+  /** A flight with the return the traveler picked (and its price) in place of the cheapest one. */
+  const withReturn = (f: Choice<Flight>, i: number): Choice<Flight> => {
+    const back = f.returns?.[returnIdx[i] ?? 0];
+    return back && f.outboundPrice != null
+      ? { ...f, totalPrice: f.outboundPrice + back.price, returnFlight: back }
+      : f;
+  };
+  const flight = picked ? withReturn(picked, flightIdx) : null;
   const chosenStays = stays.map((list, i) => list[stayIdx[i]]);
   const total = (flight?.totalPrice ?? 0) + chosenStays.reduce((sum, s) => sum + s.totalPrice, 0);
   const multi = stays.length > 1;
@@ -53,20 +66,47 @@ export function TripCustomPicker({
 
       <div className={`grid gap-8 ${both ? 'lg:grid-cols-2' : ''}`}>
         {flights.length > 0 && (
+        <div className="flex flex-col gap-8">
         <ChoiceList title={multi ? 'Flights (in and out)' : 'Flights'} count={flights.length}>
-          {flights.map((f, i) => (
-            <ChoiceItem
-              key={`${f.airline}-${f.outboundDeparture}-${f.totalPrice}-${i}`}
-              selected={i === flightIdx}
-              recommended={f.recommended}
-              price={f.totalPrice}
-              onSelect={() => setFlightIdx(i)}
-              label={`${f.airline}, ${formatDate(f.outboundDeparture.slice(0, 10))}`}
-            >
-              <FlightRow flight={f} priceLabel={multi ? 'in and out' : 'round trip'} />
-            </ChoiceItem>
-          ))}
+          {flights.map((f, i) => {
+            const shown = withReturn(f, i);
+            return (
+              <ChoiceItem
+                key={`${f.airline}-${f.outboundDeparture}-${f.totalPrice}-${i}`}
+                selected={i === flightIdx}
+                recommended={f.recommended}
+                price={shown.totalPrice}
+                onSelect={() => setFlightIdx(i)}
+                label={`${f.airline}, ${formatDate(f.outboundDeparture.slice(0, 10))}`}
+              >
+                <FlightRow flight={shown} priceLabel={multi ? 'in and out' : 'round trip'} />
+              </ChoiceItem>
+            );
+          })}
         </ChoiceList>
+        {returns.length > 1 && (
+          <div className="flex flex-col gap-3">
+            <ChoiceList title="Return flight" count={returns.length}>
+              {returns.map((back, i) => (
+                <ChoiceItem
+                  key={`${back.airline}-${back.departure}-${i}`}
+                  selected={back === chosenReturn}
+                  recommended={false}
+                  price={back.price}
+                  onSelect={() => setReturnIdx((prev) => ({ ...prev, [flightIdx]: i }))}
+                  label={`Return ${back.airline}, ${returnTimes(back)}`}
+                >
+                  <p className="font-medium">
+                    {back.airline} <span className="font-normal text-ink-3">· {back.stops === 0 ? 'Direct' : `${back.stops} stop${back.stops === 1 ? '' : 's'}`}</span>
+                  </p>
+                  <p className="font-mono text-sm text-ink-2">{returnTimes(back)}</p>
+                </ChoiceItem>
+              ))}
+            </ChoiceList>
+            <p className="label normal-case tracking-normal">The price shown is the return leg alone; your total updates.</p>
+          </div>
+        )}
+        </div>
         )}
         <div className="flex flex-col gap-8">
           {stays.map((list, c) => (
@@ -95,9 +135,11 @@ export function TripCustomPicker({
         </div>
         <BudgetMeter total={total} max={maxBudget} />
         <button
-          onClick={() =>
-            onChoose({ level: 'custom', flight: flight ? plain(flight) : null, accommodations: chosenStays.map(plain), total })
-          }
+          onClick={() => {
+            // The other returns on offer are not part of the trip once one is chosen.
+            const { returns: _others, ...chosen } = flight ? plain(flight) : ({} as Flight);
+            onChoose({ level: 'custom', flight: flight ? chosen : null, accommodations: chosenStays.map(plain), total });
+          }}
           className="bg-ink px-6 py-4 font-display text-xl font-semibold tracking-tight text-paper transition hover:bg-accent hover:text-on-accent"
         >
           Choose this trip →

@@ -229,8 +229,9 @@ point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
   break if Google changes its format, and its use may not be allowed by Google's
   terms of service: this is a personal/educational project, not meant for
   commercial production use.
-- **Several cities.** The return flight is the cheapest one found (you choose the outbound
-  one), and the price is two one-way searches added up. Transfers between cities are shown
+- **Several cities.** The way out and the way back are two one-way searches added up. The
+  recommended trip uses the cheapest return; under "Pick your own flight and stay" you can
+  choose any of the five cheapest returns and the total updates. Transfers between cities are shown
   but not in the budget, and are planned for a daytime departure tomorrow, so real
   schedules may differ.
 - **No accounts.** Without a database, saved trips live in your browser (localStorage) and
@@ -262,7 +263,7 @@ point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
 - [ ] Accounts, so a user's trips follow them to any device (the database is ready for it).
 - [x] Fix homonymous airports (Athens, Georgia vs. Athens, Greece; Córdoba, Spain vs. Argentina)
   by passing the suggestion's country along instead of just the city name.
-- [ ] Let the user choose the return flight on multi-city trips (today it is the cheapest found)
+- [x] Let the user choose the return flight on multi-city trips (up to five returns per flight, the cheapest preselected)
   and include the transfers between cities in the budget.
 - [x] In-memory caching of Places/Routes/hotel results, per-IP rate limiting and timeouts on every outside call.
 - [x] CI (GitHub Actions): backend build + tests, frontend lint + build.

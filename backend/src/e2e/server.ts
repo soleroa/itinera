@@ -25,6 +25,15 @@ const stay = (name: string, totalPrice: number, rating: number) => ({
   link: `https://hotels.example/${encodeURIComponent(name)}`,
 });
 
+const back = (airline: string, price: number, stops: number, hour: number) => ({
+  airline,
+  price,
+  stops,
+  departure: `2027-05-20T${String(hour).padStart(2, '0')}:00:00+02:00`,
+  arrival: `2027-05-20T${String(hour + 3).padStart(2, '0')}:30:00+02:00`,
+});
+const RETURNS = [back('Dawn Air', 200, 1, 6), back('Noon Air', 320, 0, 12), back('Dusk Air', 410, 0, 20)];
+
 const CITIES = [
   { id: 'brc', name: 'Bariloche', detail: 'Río Negro, Argentina', kind: 'city' },
   { id: 'eze', name: 'Buenos Aires', detail: 'Argentina', kind: 'city' },
@@ -56,8 +65,13 @@ const HOTELS = ['Hotel Patagonia', 'Hostel Andino', 'Gran Lago'].map((name, i) =
 startApp(
   {
     flights: {
-      execute: async () => ({
-        flights: [flight('Aerolineas', 600, 0), flight('Flybondi', 480, 1), flight('LATAM', 900, 0)],
+      // Several cities: the way back is searched apart, so each flight offers a few returns to pick from.
+      execute: async (input: Record<string, unknown>) => ({
+        flights: [flight('Aerolineas', 600, 0), flight('Flybondi', 480, 1), flight('LATAM', 900, 0)].map((f) =>
+          input.returnFrom
+            ? { ...f, outboundPrice: f.totalPrice - 200, returnFlight: RETURNS[0], returns: RETURNS, totalPrice: f.totalPrice - 200 + RETURNS[0].price }
+            : f,
+        ),
       }),
     },
     accommodation: {

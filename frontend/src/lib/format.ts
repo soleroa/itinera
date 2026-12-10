@@ -56,3 +56,10 @@ export function tripTitle(trip: { stops: { city: string }[] }): string {
 export function compactCount(n: number): string {
   return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
 }
+
+/** "May 20 06:00 → 09:30" for a leg, in the airports' local time. */
+export function returnTimes(leg: { departure: string; arrival: string }): string {
+  const dep = splitDateTime(leg.departure);
+  const arr = splitDateTime(leg.arrival);
+  return `${dep.date} ${dep.time} → ${arr.time}`;
+}

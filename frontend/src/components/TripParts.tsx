@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useDestinationPhoto } from '../lib/destination-photo';
-import { formatDateRange, formatUsd, plural, splitDateTime, tripTitle } from '../lib/format';
+import { formatDateRange, formatUsd, plural, returnTimes, splitDateTime, tripTitle } from '../lib/format';
 import type { Accommodation, Flight, TripRequest } from '../types';
 
 /** Destination plate: a duotone Wikipedia photo (solid cobalt without one), name set huge on top. */
@@ -131,6 +131,11 @@ export function FlightRow({ flight, priceLabel = 'round trip' }: { flight: Fligh
       <p className="font-mono text-sm text-ink-2">
         {dep.date} {dep.time} → {arr.time}
       </p>
+      {flight.returnFlight && (
+        <p className="font-mono text-sm text-ink-2">
+          Back: {flight.returnFlight.airline} · {stopsLabel(flight.returnFlight.stops)} · {returnTimes(flight.returnFlight)}
+        </p>
+      )}
       <p className="font-mono text-sm text-ink-3">{formatUsd(flight.totalPrice)} {priceLabel}</p>
       <span className="pt-1">
         <ExternalLink href={flight.link}>Book flight</ExternalLink>
@@ -187,6 +192,13 @@ export function FlightPass({ flight, trip }: { flight: Flight; trip: TripRequest
             {trip.stops.length > 1 ? 'in and out' : 'round trip'}, all travelers
           </p>
         </div>
+        {flight.returnFlight && (
+          <p className="font-mono text-xs text-ink-2">
+            Back: {flight.returnFlight.airline} · {stopsLabel(flight.returnFlight.stops)}
+            <br />
+            {returnTimes(flight.returnFlight)}
+          </p>
+        )}
         <div className="flex flex-col gap-3">
           <div className="barcode" aria-hidden="true" />
           <ExternalLink href={flight.link}>Book flight</ExternalLink>

@@ -6,6 +6,7 @@ import {
   formatUsd,
   nightsBetween,
   plural,
+  returnTimes,
   splitDateTime,
   tripTitle,
 } from './format';
@@ -48,5 +49,11 @@ describe('format', () => {
     );
     expect(compactCount(950)).toBe('950');
     expect(compactCount(12400)).toBe('12k');
+  });
+
+  it('shows the times of a return leg', () => {
+    expect(returnTimes({ departure: '2027-05-20T06:00:00+02:00', arrival: '2027-05-20T09:30:00-03:00' })).toBe(
+      'May 20 06:00 → 09:30',
+    );
   });
 });

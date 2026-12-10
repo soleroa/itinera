@@ -23,6 +23,16 @@ export interface TripRequest {
   maxBudget: number | null;
 }
 
+/** One way back, when the return is searched and picked apart from the outbound. */
+export interface ReturnFlight {
+  airline: string;
+  /** What this leg alone costs, in USD. */
+  price: number;
+  stops: number;
+  departure: string;
+  arrival: string;
+}
+
 export interface Flight {
   airline: string;
   totalPrice: number;
@@ -31,6 +41,13 @@ export interface Flight {
   outboundDeparture: string;
   outboundArrival: string;
   link: string;
+  /**
+   * Several cities (fly into one, out of another): the outbound alone, the return picked and the
+   * other returns on offer, cheapest first. `totalPrice` is `outboundPrice` plus the picked return.
+   */
+  outboundPrice?: number;
+  returnFlight?: ReturnFlight;
+  returns?: ReturnFlight[];
 }
 
 export interface Accommodation {
