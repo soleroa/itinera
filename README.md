@@ -180,7 +180,8 @@ in USD.
 
 ```bash
 cd backend && npm test        # 120+ tests: unit plus end-to-end over HTTP (Node's built-in runner)
-cd frontend && npm test       # 40 tests: client code, hooks and components (Vitest + Testing Library)
+cd frontend && npm test       # 70 tests: client code, hooks and components (Vitest + Testing Library)
+cd frontend && npm run test:e2e  # 6 browser tests (Playwright, Chromium): the whole flow in the real UI
 cd frontend && npm run lint   # oxlint; `npm run build` also type-checks
 ```
 
@@ -190,8 +191,13 @@ and call it over HTTP: validation, rate limiting, analytics and the whole share-
 fakes, so they need no keys, no network and no database.
 
 The same checks run on every push and pull request through GitHub Actions
-([ci.yml](.github/workflows/ci.yml)). There are no browser tests yet (the frontend is tested
-without a real browser, in jsdom).
+([ci.yml](.github/workflows/ci.yml)).
+
+The browser tests ([frontend/e2e](frontend/e2e)) drive the real UI in Chromium against the real
+backend, started on their own ports with canned Google and SerpApi answers
+([server.ts](backend/src/e2e/server.ts)): planning a trip from the form to the day-by-day itinerary,
+going over budget, stays only, picking a country's cities, and sharing a trip by link with a second
+browser. The first time, run `npx playwright install chromium` in `frontend/`.
 
 ## Configuration
 
@@ -259,7 +265,7 @@ point at another backend, and `VITE_POSTHOG_KEY` for analytics. See
 - [x] CI (GitHub Actions): backend build + tests, frontend lint + build.
 - [ ] Shared cache (e.g. Redis) and per-user limits once there are accounts.
 - [x] Frontend tests and end-to-end tests of the controllers.
-- [ ] Browser tests (Playwright) of the whole flow against the real UI.
+- [x] Browser tests (Playwright) of the whole flow against the real UI.
 
 ## License
 

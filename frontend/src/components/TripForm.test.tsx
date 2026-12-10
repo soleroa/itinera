@@ -122,7 +122,7 @@ describe('TripForm: what do you need', () => {
     const { user, onSubmit } = setup();
     await user.click(screen.getByRole('radio', { name: /stays/i }));
     expect(screen.queryByLabelText(/Flying from/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Check-in')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Check-in/)).toBeInTheDocument();
     await user.type(screen.getByLabelText(/Where to stay/), 'Rome');
     setDates('2027-05-10', '2027-05-13');
     await user.click(screen.getByRole('button', { name: 'Search stays' }));
@@ -133,7 +133,8 @@ describe('TripForm: what do you need', () => {
     const { user } = setup();
     await user.click(screen.getByRole('radio', { name: /flights/i }));
     await user.click(screen.getByRole('button', { name: 'Bariloche' }));
-    await user.click(screen.getByRole('button', { name: 'Mendoza' }));
+    await user.type(screen.getByLabelText(/Where to/), 'Mendoza');
+    await user.click(screen.getByRole('button', { name: /Add/ }));
     const route = screen.getByRole('list');
     expect(within(route).getByText('Mendoza')).toBeInTheDocument();
     expect(within(route).queryByText('Bariloche')).not.toBeInTheDocument();
@@ -157,6 +158,7 @@ describe('TripForm: several cities', () => {
   async function threeCities() {
     const ctx = setup();
     setDates('2027-05-10', '2027-05-20');
+    await ctx.user.type(screen.getByLabelText(/Flying from/), 'Buenos Aires');
     await ctx.user.type(screen.getByLabelText(/Where to/), 'Italy');
     await ctx.user.click(await screen.findByRole('option', { name: /Italy/ }));
     await ctx.user.click(screen.getByRole('button', { name: '+ Rome' }));
@@ -187,9 +189,10 @@ describe('TripForm: several cities', () => {
     expect(nightsOf()).toEqual(['5 nights', '3 nights', '3 nights']);
     expect(status()).toHaveTextContent('1 night too many');
     await user.click(screen.getByRole('button', { name: 'Fewer nights in Venice' }));
+    expect(submit()).toBeEnabled(); // 5 + 3 + 2 = 10 again
+    await user.click(screen.getByRole('button', { name: 'Fewer nights in Venice' }));
     expect(status()).toHaveTextContent('1 night left to assign');
-    await user.click(screen.getByRole('button', { name: 'More nights in Venice' }));
-    expect(submit()).toBeEnabled();
+    expect(submit()).toBeDisabled();
   });
 
   it('puts a city before the previous one, removes one, and splits evenly again on demand', async () => {
@@ -208,7 +211,6 @@ describe('TripForm: several cities', () => {
 
   it('submits the route with its nights, flying from the origin', async () => {
     const { user, onSubmit } = await threeCities();
-    await user.type(screen.getByLabelText(/Flying from/), 'Buenos Aires');
     await user.click(submit());
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -226,6 +228,7 @@ describe('TripForm: several cities', () => {
   it('allows at most four cities and needs a night in each', async () => {
     const { user } = setup();
     setDates('2027-05-10', '2027-05-12'); // 2 nights
+    await user.type(screen.getByLabelText(/Flying from/), 'Buenos Aires');
     await user.click(screen.getByRole('button', { name: 'Bariloche' }));
     for (const city of ['Mendoza', 'Salta']) {
       await user.type(screen.getByLabelText(/Add another city|Where to/), city);

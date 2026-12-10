@@ -61,7 +61,7 @@ export interface RunningApp {
  * The real controllers, services, validation, rate limiting and analytics interceptor behind a real
  * HTTP server on a free port; only the outside world (Google, SerpApi, PostgreSQL) is replaced.
  */
-export async function startApp(overrides: Partial<Fakes> = {}, limit = 1000): Promise<RunningApp> {
+export async function startApp(overrides: Partial<Fakes> = {}, limit = 1000, port = 0): Promise<RunningApp> {
   const events: Fakes['events'] = [];
   const fakes: Fakes = {
     flights: { execute: async () => ({ flights: [] }) },
@@ -111,7 +111,7 @@ export async function startApp(overrides: Partial<Fakes> = {}, limit = 1000): Pr
 
   const moduleRef = await Test.createTestingModule({ imports: [TestModule] }).compile();
   const app: INestApplication = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
-  await app.listen(0);
+  await app.listen(port);
   const url = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
 
   return {

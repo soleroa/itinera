@@ -9,11 +9,13 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // The browser tests in e2e/ belong to Playwright.
+    exclude: ['e2e/**', 'node_modules/**'],
   },
   server: {
     proxy: {
-      '/agent': 'http://localhost:3001',
-      '/trips': 'http://localhost:3001',
+      '/agent': process.env.API_URL ?? 'http://localhost:3001',
+      '/trips': process.env.API_URL ?? 'http://localhost:3001',
     },
   },
 })

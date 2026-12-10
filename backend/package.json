@@ -7,7 +7,8 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main",
-    "test": "tsc -p tsconfig.json --outDir .test-dist --incremental false && node --test \".test-dist/**/*.spec.js\""
+    "test": "tsc -p tsconfig.json --outDir .test-dist --incremental false && node --test \".test-dist/**/*.spec.js\"",
+    "e2e:server": "tsc -p tsconfig.json --outDir .test-dist --incremental false && node .test-dist/e2e/server.js"
   },
   "keywords": [],
   "author": "",

@@ -1,0 +1,83 @@
+import { startApp } from './harness';
+
+/**
+ * The real backend with canned answers from Google and SerpApi, for the browser tests in
+ * frontend/e2e: no keys, no network, no database. Run with `npm run e2e:server`.
+ */
+const port = Number(process.env.E2E_PORT ?? 3001);
+
+const flight = (airline: string, totalPrice: number, stops: number) => ({
+  airline,
+  totalPrice,
+  currency: 'USD',
+  stops,
+  outboundDeparture: '2027-05-10T08:40:00-03:00',
+  outboundArrival: '2027-05-10T10:55:00-03:00',
+  link: `https://flights.example/${airline}`,
+});
+const stay = (name: string, totalPrice: number, rating: number) => ({
+  name,
+  type: 'hotel' as const,
+  rating,
+  totalPrice,
+  pricePerNight: Math.round(totalPrice / 10),
+  currency: 'USD',
+  link: `https://hotels.example/${encodeURIComponent(name)}`,
+});
+
+const CITIES = [
+  { id: 'brc', name: 'Bariloche', detail: 'Río Negro, Argentina', kind: 'city' },
+  { id: 'eze', name: 'Buenos Aires', detail: 'Argentina', kind: 'city' },
+  { id: 'it', name: 'Italy', detail: '', kind: 'country' },
+];
+const place = (name: string, lat: number, lng: number, rating = 4.7) => ({
+  id: name,
+  name,
+  address: `${name}, Bariloche`,
+  types: [],
+  lat,
+  lng,
+  rating,
+  ratingCount: 2000,
+});
+const PLACES = [
+  place('Cerro Catedral', -41.17, -71.44),
+  place('Cerro Campanario', -41.12, -71.37),
+  place('Llao Llao', -41.05, -71.53),
+  place('Isla Victoria', -40.96, -71.52),
+  place('Circuito Chico', -41.09, -71.5),
+  place('Cerro Otto', -41.14, -71.37),
+];
+const HOTELS = ['Hotel Patagonia', 'Hostel Andino', 'Gran Lago'].map((name, i) => ({
+  ...place(name, -41.13 - i * 0.001, -71.31),
+  id: `hotel-${i}`,
+}));
+
+startApp(
+  {
+    flights: {
+      execute: async () => ({
+        flights: [flight('Aerolineas', 600, 0), flight('Flybondi', 480, 1), flight('LATAM', 900, 0)],
+      }),
+    },
+    accommodation: {
+      execute: async () => ({
+        accommodations: [stay('Hotel Patagonia', 700, 4.5), stay('Hostel Andino', 350, 4.0), stay('Gran Lago', 1500, 4.8)],
+      }),
+    },
+    maps: {
+      autocompleteCities: async (q: string) => CITIES.filter((c) => c.name.toLowerCase().includes(q.toLowerCase())),
+      topAttractions: async () => PLACES,
+      findPlace: async (query: string) =>
+        [...HOTELS, ...PLACES].find((p) => query.startsWith(p.name)) ?? null,
+      route: async (_f: unknown, _t: unknown, mode: string) => ({
+        mode,
+        seconds: 900,
+        meters: 4000,
+        steps: mode === 'TRANSIT' ? [{ mode: 'TRANSIT', line: '20', vehicle: 'Bus', from: 'Centro', to: 'Destino', seconds: 900 }] : [],
+      }),
+    },
+  },
+  1_000_000,
+  port,
+).then((app) => console.log(`E2E backend listening on ${app.url}`));
