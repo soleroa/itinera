@@ -6,6 +6,7 @@ import { json, stubFetch } from '../test/fixtures';
 import type { ParsedTrip } from '../types';
 
 const SUGGESTIONS: Record<string, unknown[]> = {
+  aruba: [{ id: 'aw', name: 'Aruba', detail: '', kind: 'country' }],
   italy: [{ id: 'it', name: 'Italy', detail: '', kind: 'country' }],
   rome: [{ id: 'rm', name: 'Rome', detail: 'Lazio, Italy', kind: 'city' }],
   florence: [{ id: 'fl', name: 'Florence', detail: 'Tuscany, Italy', kind: 'city' }],
@@ -191,6 +192,16 @@ describe('TripForm: several cities', () => {
     const sent = onSubmit.mock.calls[0][0];
     expect(sent.anywhere).toContain('Rome');
     expect(sent.stops).toEqual([{ city: 'Italy', nights: 10 }]);
+  });
+
+  it('an island country such as Aruba is a destination by itself', async () => {
+    const { user } = setup();
+    setDates('2027-05-10', '2027-05-20');
+    await user.type(screen.getByLabelText(/Flying from/), 'Buenos Aires');
+    await user.type(screen.getByLabelText(/Where to/), 'Aruba');
+    await user.click(await screen.findByRole('option', { name: /Aruba/ }));
+    expect(screen.queryByText(/is a whole country/i)).not.toBeInTheDocument();
+    expect(submit()).toBeEnabled();
   });
 
   it('splits the nights evenly as cities are added, the first ones taking the extra', async () => {

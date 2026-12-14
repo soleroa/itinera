@@ -47,6 +47,8 @@ const POPULAR: Record<string, string[]> = {
   bolivia: ['La Paz', 'Uyuni', 'Sucre'],
   cuba: ['Havana', 'Varadero', 'Trinidad'],
   'costa rica': ['San Jose', 'La Fortuna', 'Manuel Antonio'],
+  'dominican republic': ['Punta Cana', 'Santo Domingo'],
+  'republica dominicana': ['Punta Cana', 'Santo Domingo'],
   argentina: ['Buenos Aires', 'Bariloche', 'Mendoza', 'Salta', 'Ushuaia', 'El Calafate', 'Iguazu', 'Cordoba'],
   patagonia: ['Bariloche', 'El Calafate', 'Ushuaia', 'Puerto Madryn'],
 };

@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { popularCities } from '../lib/popular-cities';
 import { searchCities } from '../lib/places-client';
 import type { CitySuggestion } from '../lib/places-client';
+import { isSingleDestination } from '../lib/single-destinations';
 import { PinIcon } from './Icons';
 
 const DEBOUNCE_MS = 250;
@@ -74,7 +75,9 @@ export function PlaceSearch({
     };
   }, [value, open]);
 
-  const choose = (city: CitySuggestion) => {
+  const choose = (suggestion: CitySuggestion) => {
+    // Aruba is a country, but there is no city to pick: it is the destination.
+    const city: CitySuggestion = isSingleDestination(suggestion.name) ? { ...suggestion, kind: 'city' } : suggestion;
     if (onSelectCity && city.kind === 'city') {
       picked.current = null;
       onSelectCity(city.name);
