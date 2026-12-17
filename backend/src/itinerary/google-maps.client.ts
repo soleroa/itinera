@@ -164,6 +164,27 @@ export class GoogleMapsClient {
     return place ? toPlace(place, query) : null;
   }
 
+  /** A country's international airports as ranked by Google Places. */
+  async internationalAirports(country: string): Promise<Place[]> {
+    const response = await fetchWithTimeout(PLACES_URL, {
+      method: 'POST',
+      headers: this.placesHeaders(),
+      body: JSON.stringify({
+        textQuery: `main international airports in ${country}`,
+        includedType: 'international_airport',
+        strictTypeFiltering: true,
+        pageSize: 20,
+        languageCode: 'en',
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`Google Places responded ${response.status}`);
+    }
+    return (((await response.json()) as PlacesResponse).places ?? [])
+      .filter((p) => p.location)
+      .map((p) => toPlace(p, country));
+  }
+
   /** Place suggestions (cities, regions and countries) for a partially typed destination or origin. */
   autocompleteCities(input: string): Promise<CitySuggestion[]> {
     return this.autocompleteCache.get(input.toLowerCase(), () => this.fetchAutocomplete(input));

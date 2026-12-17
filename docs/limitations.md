@@ -21,10 +21,13 @@
   between instances). There are no user accounts, so limits are per IP, not per user.
 - **Transit coverage.** Google has no public transport data in some cities; those
   legs fall back to walking or driving and are labelled as such.
-- **Airports:** the most searched Argentine cities and the main international ones
-  (`backend/src/tools/airports.ts`) are resolved by hand; anything else relies on fli-js's
-  airport search, which confuses namesakes (it finds Athens, Georgia for "Athens"). The suggestions box
-  therefore sends a namesake city with its country ("Córdoba, Spain"), and the airports of the
-  most common namesakes (Córdoba, Athens, Venice, Valencia, Santiago, San José...) are chosen by
-  that country. A namesake outside that list still goes to fli-js's search, and a plain
-  "Córdoba" typed by hand means the Argentine one.
+- **Airports:** the chosen place is located on Google Places and every commercial airport within
+  100 km is searched (`backend/src/tools/airport-resolver.ts`); getting from that airport to the city
+  is not in the budget. The airport list is a snapshot of OurAirports, with city names from GeoNames
+  (CC BY 4.0), rebuilt with `backend/scripts/build-airports.py`. Argentine city names typed without a
+  country mean the Argentine one. Without a Google Maps key, hand-written tables and fli-js's airport
+  search are used instead, which confuses namesakes.
+- **"Anywhere in <country>"** compares up to six cities, the most populous among the international
+  airports Google lists for that country, so a big one can be missing (China may not include Beijing).
+- **Far-off dates:** many months ahead Google Flights often has no fares from smaller airports, so
+  fewer cities get compared or a multi-city trip cannot fly back from its last city.

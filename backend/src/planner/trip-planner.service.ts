@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, Logger, UnprocessableEntityException }
 import { asObject, cleanText } from '../common/validation';
 import { AccommodationTool } from '../tools/accommodation.tool';
 import { FlightsTool } from '../tools/flights.tool';
+import { AirportResolver } from '../tools/airport-resolver';
+import { qualifyCity } from '../tools/airports';
 import {
   allCombinations,
   buildChoices,
@@ -38,8 +40,8 @@ export interface TripRequest {
   travelers: number;
   /** Total budget in USD; null if there is no cap. */
   maxBudget: number | null;
-  /** "Anywhere in <country>": cities to compare; the one with the cheapest flight becomes the destination. */
-  anywhere?: string[];
+  /** "Anywhere in <country>": `destination` is a country and the cheapest flight picks the city. */
+  anywhere?: boolean;
 }
 
 export interface Alternative {
@@ -76,7 +78,6 @@ export interface TripOptions {
 const MAX_ALTERNATIVE_ATTEMPTS = 3;
 const CANDIDATES = 15;
 const MAX_STOPS = 4;
-const MAX_ANYWHERE_CITIES = 8;
 const MAX_TRAVELERS = 9;
 const MAX_TRIP_NIGHTS = 30;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -95,6 +96,7 @@ export class TripPlannerService {
   constructor(
     private readonly flights: FlightsTool,
     private readonly accommodation: AccommodationTool,
+    private readonly airports: AirportResolver,
   ) {}
 
   validate(input: Partial<TripRequest>): TripRequest {
@@ -151,30 +153,28 @@ export class TripPlannerService {
     };
   }
 
-  /** The cities to compare when the destination is left open; needs flights and a single stop. */
-  private validateAnywhere(raw: unknown, scope: TripScope, stops: TripStop[]): string[] | undefined {
-    if (raw == null) return undefined;
-    if (scope === 'stays' || stops.length !== 1 || !Array.isArray(raw)) {
-      throw new BadRequestException('anywhere needs a flight search to a single destination.');
+  /** An open destination needs flights to compare and a single stop (the country). */
+  private validateAnywhere(raw: unknown, scope: TripScope, stops: TripStop[]): boolean {
+    if (raw == null || raw === false) return false;
+    if (raw !== true || scope === 'stays' || stops.length !== 1) {
+      throw new BadRequestException('anywhere needs a flight search to a single country.');
     }
-    const cities = [...new Set(raw.map((c) => cleanText(c)).filter((c): c is string => !!c))];
-    if (cities.length < 2 || cities.length > MAX_ANYWHERE_CITIES) {
-      throw new BadRequestException(`anywhere needs between 2 and ${MAX_ANYWHERE_CITIES} cities to compare.`);
-    }
-    return cities;
+    return true;
   }
 
-  /** Round-trip flight prices to every candidate city; the cheapest one becomes the destination. */
-  private async cheapestCity(req: TripRequest, cities: string[]) {
+  /** Round-trip flight prices to the country's main airport cities, cheapest first. */
+  private async cheapestCity(req: TripRequest) {
+    const candidates = await this.airports.mainCities(req.destination);
+    const cities = candidates.map((c) => c.city);
     // One at a time: Google Flights rejects bursts of parallel searches.
     const settled: PromiseSettledResult<{ city: string; flightPrice: number }>[] = [];
-    for (const city of cities) {
+    for (const { city, airports } of candidates) {
       settled.push(
         ...(await Promise.allSettled([
           (async () => {
             const { flights } = await this.flights.execute({
               origin: req.origin,
-              destination: city,
+              destination: airports.join('+'),
               departureDate: req.departure,
               returnDate: req.returnDate,
               passengers: req.travelers,
@@ -197,7 +197,9 @@ export class TripPlannerService {
     });
     if (compared.length === 0) {
       throw new UnprocessableEntityException(
-        `We couldn't find priced flights to any of: ${cities.join(', ')}. Try other dates or pick a city.`,
+        cities.length === 0
+          ? `We couldn't find international airports in ${req.destination}. Pick a city instead.`
+          : `We couldn't find priced flights to any of: ${cities.join(', ')}. Try other dates or pick a city.`,
       );
     }
     return compared;
@@ -280,8 +282,9 @@ export class TripPlannerService {
 
   async options(request: TripRequest): Promise<TripOptions> {
     if (request.anywhere) {
-      const compared = await this.cheapestCity(request, request.anywhere);
-      const city = compared[0].city;
+      const compared = await this.cheapestCity(request);
+      // With its country when another city shares the name, so the same one is searched again.
+      const city = qualifyCity(compared[0].city, request.destination);
       const { anywhere: _open, ...rest } = request;
       const result = await this.options({
         ...rest,

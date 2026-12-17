@@ -26,7 +26,7 @@ describe('validation helpers', () => {
 });
 
 describe('TripPlannerService.validate hardening', () => {
-  const planner = new TripPlannerService({} as never, {} as never);
+  const planner = new TripPlannerService({} as never, {} as never, {} as never);
   const valid = {
     origin: 'Buenos Aires',
     destination: 'Bariloche',

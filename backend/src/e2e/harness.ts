@@ -9,6 +9,7 @@ import { AnalyticsInterceptor } from '../analytics/analytics.interceptor';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { AccommodationTool } from '../tools/accommodation.tool';
 import { FlightsTool } from '../tools/flights.tool';
+import { AirportResolver } from '../tools/airport-resolver';
 import { GoogleMapsClient } from '../itinerary/google-maps.client';
 import { ItineraryController } from '../itinerary/itinerary.controller';
 import { ItineraryService } from '../itinerary/itinerary.service';
@@ -90,6 +91,7 @@ export async function startApp(
       TripPlannerService,
       ItineraryService,
       PlaceSuggesterService,
+      AirportResolver,
       SavedTripsService,
       TripParserService,
       { provide: TRIP_PARSER_CLIENT, useValue: fakes.parser },

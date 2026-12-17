@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BadRequestException } from '@nestjs/common';
 import { stopDates, TripPlannerService } from './trip-planner.service';
 
-const planner = new TripPlannerService(null as never, null as never);
+const planner = new TripPlannerService(null as never, null as never, null as never);
 const base = {
   origin: 'Buenos Aires',
   departure: '2027-05-10',
@@ -94,33 +94,34 @@ describe('stopDates', () => {
 });
 
 describe('TripPlannerService: anywhere in a country', () => {
-  const open = { ...base, destination: 'Italy', anywhere: ['Rome', 'Milan', 'Venice'] };
+  const open = { ...base, destination: 'Italy', anywhere: true };
 
-  it('keeps the cities to compare, without repeats', () => {
-    const req = planner.validate({ ...open, anywhere: ['Rome', ' Rome ', 'Milan'] });
-    assert.deepEqual(req.anywhere, ['Rome', 'Milan']);
-  });
-
-  it('is not allowed for stays only, several cities or a single city to compare', () => {
+  it('is not allowed for stays only or several stops', () => {
     assert.throws(() => planner.validate({ ...open, scope: 'stays' }), BadRequestException);
     assert.throws(
       () => planner.validate({ ...open, stops: [{ city: 'Italy', nights: 5 }, { city: 'Spain', nights: 5 }] }),
       BadRequestException,
     );
-    assert.throws(() => planner.validate({ ...open, anywhere: ['Rome'] }), BadRequestException);
   });
 
   it('plans around the city with the cheapest flight and reports what it compared', async () => {
-    const prices: Record<string, number> = { Rome: 1200, Milan: 900, Venice: 1500 };
+    const prices: Record<string, number> = { FCO: 1200, 'MXP+BGY': 900, VCE: 1500, Milan: 900 };
     const flight = (price: number) => ({ totalPrice: price, currency: 'USD' });
     const flights = {
       execute: async ({ destination }: { destination: string }) => {
-        if (destination === 'Venice') throw new Error('no flights');
+        if (destination === 'VCE') throw new Error('no flights');
         return { flights: [flight(prices[destination] + 100), flight(prices[destination])] };
       },
     };
-    const svc = new TripPlannerService(flights as never, null as never);
-    const result = await svc.options({ ...svc.validate({ ...open, scope: 'flights' }) });
+    const airports = {
+      mainCities: async () => [
+        { city: 'Rome', airports: ['FCO'] },
+        { city: 'Milan', airports: ['MXP', 'BGY'] },
+        { city: 'Venice', airports: ['VCE'] },
+      ],
+    };
+    const svc = new TripPlannerService(flights as never, null as never, airports as never);
+    const result = await svc.options(svc.validate({ ...open, scope: 'flights' }));
     assert.equal(result.anywhere?.city, 'Milan');
     assert.deepEqual(result.anywhere?.compared.map((c) => c.city), ['Milan', 'Rome']);
   });

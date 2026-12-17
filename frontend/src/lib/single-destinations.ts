@@ -1,7 +1,7 @@
 /**
  * Islands and small countries that are a trip destination on their own: Google Places calls them a
- * country or region, but there is no city to pick first. The backend knows the airport of each one
- * (`backend/src/tools/airports.ts`), so keep both lists in step.
+ * country or region, but there is no city to pick first. The backend finds their airports through
+ * Google Places like any other destination's.
  */
 const SINGLE = new Set([
   'aruba',

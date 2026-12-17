@@ -4,7 +4,6 @@ import type { ParsedTrip, TripRequest, TripScope, TripStop } from '../types';
 import { MinusIcon, PlusIcon } from './Icons';
 import type { CitySuggestion } from '../lib/places-client';
 import { PlaceSearch } from './PlaceSearch';
-import { popularCities } from '../lib/popular-cities';
 
 type Draft = {
   /** What is typed in the destination box (not yet added to the trip). */
@@ -68,8 +67,8 @@ export function TripForm({
   });
   const isBroad = (kind: CitySuggestion['kind'] | null) => kind === 'country' || kind === 'region';
   const [scope, setScope] = useState<TripScope>('full');
-  // "Anywhere in <country>": Itinera compares flights to these cities and plans around the cheapest.
-  const [anywhere, setAnywhere] = useState<{ place: string; cities: string[] } | null>(null);
+  // "Anywhere in <country>": Itinera compares flights to its main airports and plans around the cheapest.
+  const [anywhere, setAnywhere] = useState<string | null>(null);
   const needsOrigin = scope !== 'stays';
   // Flights are for one destination; stays and the full trip can chain several cities.
   const maxStops = scope === 'flights' ? 1 : MAX_STOPS;
@@ -118,7 +117,7 @@ export function TripForm({
   };
   const planAnywhere = (place: CitySuggestion) => {
     setStops([]);
-    setAnywhere({ place: place.name, cities: popularCities(place.name) });
+    setAnywhere(place.name);
   };
   const chooseScope = (next: TripScope) => {
     setScope(next);
@@ -184,7 +183,7 @@ export function TripForm({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (missing) return;
-    const stops = multi ? draft.stops : [{ city: anywhere?.place ?? typed, nights: totalNights }];
+    const stops = multi ? draft.stops : [{ city: anywhere ?? typed, nights: totalNights }];
     onSubmit({
       scope,
       destination: stops[0].city,
@@ -194,7 +193,7 @@ export function TripForm({
       returnDate: draft.returnDate,
       travelers: draft.travelers,
       maxBudget: draft.maxBudget ? Number(draft.maxBudget) : null,
-      ...(anywhere ? { anywhere: anywhere.cities } : {}),
+      ...(anywhere ? { anywhere: true } : {}),
     });
   };
 
@@ -277,12 +276,12 @@ export function TripForm({
         {anywhere && (
           <div className="mb-2 flex items-center justify-between gap-3 border border-ink bg-paper-2 px-3 py-2">
             <p className="text-sm text-ink-2">
-              <b className="text-ink">Anywhere in {anywhere.place}</b> — we'll compare flights to {anywhere.cities.join(', ')} and plan
-              around the cheapest.
+              <b className="text-ink">Anywhere in {anywhere}</b> — we'll compare flights to its main airports and plan around the
+              cheapest.
             </p>
             <button
               type="button"
-              aria-label={`Remove anywhere in ${anywhere.place}`}
+              aria-label={`Remove anywhere in ${anywhere}`}
               onClick={() => setAnywhere(null)}
               className="px-1 font-mono text-sm text-ink-3 transition hover:text-accent"
             >

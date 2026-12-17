@@ -1,4 +1,4 @@
-import { Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { Injectable, Optional, UnprocessableEntityException } from '@nestjs/common';
 import {
   Airport,
   FlightSearchFilters,
@@ -10,7 +10,8 @@ import {
   googleFlightsUrl,
   searchAirports,
 } from 'fli-js';
-import { resolveKnownAirports } from './airports';
+import { resolveKnownAirports, resolveLocalAirports } from './airports';
+import { AirportResolver, isAirportCode } from './airport-resolver';
 import { DEFAULT_TIMEOUT_MS } from '../common/http';
 
 /** fli-js takes no abort signal, so a hung scrape is raced against a timer instead. */
@@ -77,9 +78,11 @@ const MAX_RETURNS = 5;
 
 @Injectable()
 export class FlightsTool {
+  constructor(@Optional() private readonly resolver?: AirportResolver) {}
+
   async execute(input: FlightsInput): Promise<FlightsOutput> {
-    const origins = this.resolveAirports(input.origin);
-    const destinations = this.resolveAirports(input.destination);
+    const origins = await this.resolveAirports(input.origin);
+    const destinations = await this.resolveAirports(input.destination);
     const passengers = input.passengers ?? 1;
 
     const link = googleFlightsUrl(
@@ -117,7 +120,7 @@ export class FlightsTool {
             destinations,
             passengers,
             link,
-            openJaw ? this.resolveAirports(input.returnFrom!) : destinations,
+            openJaw ? await this.resolveAirports(input.returnFrom!) : destinations,
           );
 
     return {
@@ -278,8 +281,19 @@ export class FlightsTool {
     return departure && arrival ? { departure, arrival } : null;
   }
 
-  /** A city with several airports (e.g. Buenos Aires) is searched across all of them. */
-  private resolveAirports(place: string): Airport[] {
+  /**
+   * A city with several airports (e.g. Buenos Aires) is searched across all of them. The place is
+   * located on Google Places and the airports around it are used; the hand-written tables only
+   * cover a server without a Maps key (and Argentine namesakes, which Google would place abroad).
+   */
+  private async resolveAirports(place: string): Promise<Airport[]> {
+    // Already airport codes, e.g. "MXP+BGY".
+    const codes = place.split('+');
+    if (codes.every(isAirportCode)) return codes as Airport[];
+    const local = resolveLocalAirports(place);
+    if (local) return local as Airport[];
+    const nearby = (await this.resolver?.near(place)) ?? [];
+    if (nearby.length > 0) return nearby as Airport[];
     const known = resolveKnownAirports(place);
     if (known) return known as Airport[];
 

@@ -21,8 +21,8 @@ export interface TripRequest {
   travelers: number;
   /** Total budget in USD; null if the user did not set one. */
   maxBudget: number | null;
-  /** "Anywhere in <country>": cities to compare; the cheapest flight picks the destination. */
-  anywhere?: string[];
+  /** "Anywhere in <country>": `destination` is a country and the cheapest flight picks the city. */
+  anywhere?: boolean;
 }
 
 /** One way back, when the return is searched and picked apart from the outbound. */

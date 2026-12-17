@@ -57,29 +57,6 @@ export const INTERNATIONAL_AIRPORTS: Record<string, string[]> = {
   cancun: CANCUN, 'playa del carmen': CANCUN, oaxaca: ['OAX'],
   havana: ['HAV'], 'la habana': ['HAV'], varadero: ['VRA'], trinidad: ['HAV'],
   'san jose': ['SJO'], 'la fortuna': ['SJO'], 'manuel antonio': ['SJO'],
-  // Islands and small countries that are a destination on their own (see single-destinations.ts in the frontend)
-  aruba: ['AUA'],
-  curacao: ['CUR'], curazao: ['CUR'],
-  bonaire: ['BON'],
-  barbados: ['BGI'],
-  jamaica: ['MBJ', 'KIN'],
-  bahamas: ['NAS'], 'the bahamas': ['NAS'],
-  'puerto rico': ['SJU'],
-  'antigua and barbuda': ['ANU'], 'antigua y barbuda': ['ANU'],
-  'saint lucia': ['UVF'], 'santa lucia': ['UVF'],
-  'cayman islands': ['GCM'], 'islas caiman': ['GCM'],
-  'turks and caicos islands': ['PLS'], 'islas turcas y caicos': ['PLS'],
-  bermuda: ['BDA'], bermudas: ['BDA'],
-  maldives: ['MLE'], maldivas: ['MLE'],
-  mauritius: ['MRU'], mauricio: ['MRU'],
-  seychelles: ['SEZ'],
-  iceland: ['KEF'], islandia: ['KEF'],
-  malta: ['MLA'],
-  cyprus: ['LCA', 'PFO'], chipre: ['LCA', 'PFO'],
-  singapore: ['SIN'], singapur: ['SIN'],
-  'hong kong': ['HKG'],
-  bali: ['DPS'],
-  'punta cana': ['PUJ'], 'santo domingo': ['SDQ'],
   // South America (outside Argentina)
   'rio de janeiro': RIO, florianopolis: ['FLN'], salvador: ['SSA'], 'sao paulo': SAO_PAULO,
   santiago: ['SCL'], valparaiso: ['SCL'], 'san pedro de atacama': ['CJC'], 'puerto varas': ['PMC'],
@@ -178,6 +155,12 @@ export function isAmbiguousCity(name: string): boolean {
 export function qualifyCity(name: string, detail: string): string {
   const country = detail.split(',').pop()?.trim();
   return isAmbiguousCity(name) && country ? `${name}, ${country}` : name;
+}
+
+/** Argentine cities asked for without a country (or with Argentina), or null. */
+export function resolveLocalAirports(place: string): string[] | null {
+  const { city, country } = splitPlace(place);
+  return !country || country === 'argentina' ? (ARGENTINE_AIRPORTS[city] ?? null) : null;
 }
 
 /** The airports we know for a city (optionally qualified with its country), or null to search for them. */

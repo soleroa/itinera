@@ -179,18 +179,18 @@ describe('TripForm: several cities', () => {
     expect(submit()).toBeDisabled();
   });
 
-  it('"Anywhere in Italy" leaves the city open and sends the cities to compare', async () => {
+  it('"Anywhere in Italy" leaves the city to the cheapest flight', async () => {
     const { user, onSubmit } = setup();
     setDates('2027-05-10', '2027-05-20');
     await user.type(screen.getByLabelText(/Flying from/), 'Buenos Aires');
     await user.type(screen.getByLabelText(/Where to/), 'Italy');
     await user.click(await screen.findByRole('option', { name: /Italy/ }));
     await user.click(screen.getByRole('button', { name: /Anywhere in Italy/ }));
-    expect(screen.getByText(/compare flights to Rome/)).toBeInTheDocument();
+    expect(screen.getByText(/compare flights to its main airports/)).toBeInTheDocument();
     expect(submit()).toBeEnabled();
     await user.click(submit());
     const sent = onSubmit.mock.calls[0][0];
-    expect(sent.anywhere).toContain('Rome');
+    expect(sent.anywhere).toBe(true);
     expect(sent.stops).toEqual([{ city: 'Italy', nights: 10 }]);
   });
 

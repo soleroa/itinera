@@ -239,7 +239,7 @@ function BroadHint({
             : 'Search for the cities you want to visit.'
           : `Pick a city so we can search flights and plan the days${cities.length > 0 ? ':' : '.'}`}
       </p>
-      {onAnywhere && cities.length > 0 && (
+      {onAnywhere && place.kind === 'country' && (
         <button
           type="button"
           onClick={onAnywhere}
