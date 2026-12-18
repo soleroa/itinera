@@ -13,7 +13,7 @@ const EVENTS = [
       origin: 'Buenos Aires',
       nights: 10,
       travelers: 1,
-      rows: [{ city: 'Lisbon', price: 1051, departure: '2027-03-10', returnDate: '2027-03-20', airline: 'TAP', stops: 1, link: 'https://x.example' }],
+      rows: [{ city: 'Lisbon', place: 'Lisbon, Portugal', price: 1051, departure: '2027-03-10', returnDate: '2027-03-20', airline: 'TAP', stops: 1, link: 'https://x.example' }],
       failed: ['Barcelona'],
     },
   },
@@ -56,7 +56,7 @@ describe('TripChat', () => {
 
     await user.click(screen.getByRole('button', { name: 'Plan this trip' }));
     expect(onPlan).toHaveBeenCalledWith(
-      expect.objectContaining({ origin: 'Buenos Aires', departure: '2027-03-10', stops: [{ city: 'Lisbon', nights: 10 }] }),
+      expect.objectContaining({ origin: 'Buenos Aires', departure: '2027-03-10', stops: [{ city: 'Lisbon, Portugal', nights: 10 }] }),
     );
 
     await user.type(screen.getByLabelText('Your message'), 'and Porto?{Enter}');

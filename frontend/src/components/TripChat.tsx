@@ -13,7 +13,7 @@ const EXAMPLES = [
 const stopsLabel = (stops: number) => (stops === 0 ? 'Nonstop' : plural(stops, 'stop'));
 
 interface Pick {
-  city: string;
+  place: string;
   departure: string;
   returnDate: string;
 }
@@ -109,11 +109,11 @@ export function TripChat({ chat, onPlan }: { chat: Chat; onPlan: (trip: ParsedTr
 
 /** A search result: prices straight from the search, with a way to carry one into the planner. */
 function Results({ card, onPlan }: { card: ChatCard; onPlan: (trip: ParsedTrip) => void }) {
-  const plan = ({ city, departure, returnDate }: Pick) =>
+  const plan = ({ place, departure, returnDate }: Pick) =>
     onPlan({
       scope: 'full',
       origin: card.origin,
-      stops: [{ city, nights: nightsBetween(departure, returnDate) }],
+      stops: [{ city: place, nights: nightsBetween(departure, returnDate) }],
       departure,
       returnDate,
       travelers: card.travelers,
@@ -129,7 +129,7 @@ function Results({ card, onPlan }: { card: ChatCard; onPlan: (trip: ParsedTrip) 
     card.kind === 'comparison'
       ? card.rows.map((r) => ({ ...r, name: r.city, detail: `${formatDateRange(r.departure, r.returnDate)} · ${r.airline}` }))
       : card.flights.map((f) => ({
-          city: card.destination,
+          place: card.place,
           departure: card.departure,
           returnDate: card.returnDate,
           name: f.airline,

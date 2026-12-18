@@ -172,6 +172,8 @@ export interface ParsedTrip {
 /** One city of a chat comparison: its cheapest round trip among the dates tried. */
 export interface ComparisonRow {
   city: string;
+  /** The city with its country: what the planner gets. */
+  place: string;
   price: number;
   departure: string;
   returnDate: string;
@@ -189,6 +191,7 @@ export type ChatCard =
       kind: 'flights';
       origin: string;
       destination: string;
+      place: string;
       departure: string;
       returnDate: string;
       travelers: number;

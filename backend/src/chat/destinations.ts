@@ -1,3 +1,5 @@
+import { splitPlace } from '../tools/airports';
+
 /**
  * Where "anywhere in Europe" looks: well-connected cities, with their airport codes so no lookup is
  * needed. A fixed list on purpose: each city costs a flight search of a few seconds.
@@ -99,6 +101,17 @@ const GROUPS = {
 } satisfies Record<string, Region[]>;
 
 export const REGIONS = Object.keys(GROUPS);
+
+/** The listed destination for a name, "Mendoza" or "Mendoza, Argentina"; a different country is no match. */
+export function findDestination(name: string): Destination | undefined {
+  const { city, country } = splitPlace(name);
+  return Object.values(PLACES)
+    .flat()
+    .find((d) => {
+      const known = splitPlace(d.stayCity);
+      return (splitPlace(d.city).city === city || known.city === city) && (!country || known.country === country);
+    });
+}
 
 /**
  * The cities to compare: a region's usual ones, or, for a kind of trip, those in season that month.

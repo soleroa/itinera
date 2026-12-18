@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { startApp } from '../e2e/harness';
 import { ChatEvent, ChatService } from './chat.service';
 import { ChatTools } from './chat.tools';
-import { destinationsFor } from './destinations';
+import { destinationsFor, findDestination } from './destinations';
 import { holidayTrip, upcomingHolidays } from './holidays';
 import type { ChatModel, ModelMessage, ModelReply } from './groq.client';
 
@@ -165,6 +165,8 @@ describe('chat', () => {
     const { searches } = await run(
       [call('compare_destinations', { origin: 'Buenos Aires', travelers: 2, region: 'short_haul', holiday: '2027-07-09', departure: '2027-07-15', nights: 7 }), say('ok')],
       async () => ({ flights: [flight(100)] }),
+      undefined,
+      'algo para el feriado del 9 de julio',
     );
     assert.equal(searches.length, 13);
     assert.ok(searches.every((s) => s.departureDate === '2027-07-08' && s.returnDate === '2027-07-11'));
@@ -200,6 +202,22 @@ describe('chat', () => {
     assert.equal(searches.length, 0);
     const answer = seen[1][seen[1].length - 1];
     assert.ok(answer.role === 'tool' && answer.content.includes('in season'));
+  });
+
+  it('knows the country of a listed city, and does not mistake a namesake for it', () => {
+    assert.equal(findDestination('Mendoza')?.stayCity, 'Mendoza, Argentina');
+    assert.equal(findDestination('tucuman, argentina')?.airports, 'TUC');
+    assert.equal(findDestination('Santiago, Spain'), undefined);
+  });
+
+  it('takes a month for a month, not for the holiday inside it', async () => {
+    const { searches } = await run(
+      [call('compare_destinations', { origin: 'Buenos Aires', travelers: 1, kind: 'beach', region: 'argentina', holiday: '2027-01-01' }), say('ok')],
+      async () => ({ flights: [flight(100)] }),
+      undefined,
+      'playa en argentina en enero',
+    );
+    assert.ok(searches.length > 0 && searches.every((s) => s.departureDate.startsWith('2027-01')));
   });
 
   it('is off without a model', async () => {
