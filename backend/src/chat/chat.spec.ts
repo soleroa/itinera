@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { startApp } from '../e2e/harness';
 import { ChatEvent, ChatService } from './chat.service';
 import { ChatTools } from './chat.tools';
+import { destinationsFor } from './destinations';
 import { holidayTrip, upcomingHolidays } from './holidays';
 import type { ChatModel, ModelMessage, ModelReply } from './groq.client';
 
@@ -40,6 +41,7 @@ async function run(
   replies: ModelReply[],
   execute: (input: Input) => Promise<unknown>,
   hotels: (input: { city: string }) => Promise<unknown> = async () => ({ accommodations: [] }),
+  asked = 'cheapest in Europe in March, 10 nights',
 ) {
   const { model, seen } = scripted(replies);
   const searches: Input[] = [];
@@ -51,7 +53,7 @@ async function run(
   } as never, { execute: hotels } as never);
   const events: ChatEvent[] = [];
   await new ChatService(model, tools).reply(
-    [{ role: 'user', content: 'cheapest in Europe in March' }],
+    [{ role: 'user', content: asked }],
     (e) => events.push(e),
     undefined,
     '2026-12-17',
@@ -166,6 +168,38 @@ describe('chat', () => {
     );
     assert.equal(searches.length, 13);
     assert.ok(searches.every((s) => s.departureDate === '2027-07-08' && s.returnDate === '2027-07-11'));
+  });
+
+  it('keeps to places in season for a kind of trip', () => {
+    const names = (month: number) => destinationsFor(undefined, 'beach', month).map((d) => d.city);
+    assert.ok(names(2).includes('Mar del Plata') && names(2).includes('Florianópolis'));
+    assert.ok(!names(7).includes('Mar del Plata') && names(7).includes('Cancún'));
+    assert.deepEqual(destinationsFor('argentina', 'beach', 7), []);
+    // Without a kind, a region compares only its usual cities.
+    assert.equal(destinationsFor('europe').length, 14);
+  });
+
+  it('ignores a region and length the traveler never asked for', async () => {
+    const { searches } = await run(
+      [call('compare_destinations', { origin: 'Buenos Aires', travelers: 2, region: 'argentina', kind: 'beach', departure: '2027-02-10', nights: 3 }), say('ok')],
+      async () => ({ flights: [flight(100)] }),
+      undefined,
+      'quiero playa en febrero, somos dos',
+    );
+    assert.equal(searches.length, 9);
+    assert.ok(searches.every((s) => s.returnDate === '2027-02-17'));
+  });
+
+  it('tells the model when nothing is in season, without searching', async () => {
+    const { searches, seen } = await run(
+      [call('compare_destinations', { origin: 'Buenos Aires', travelers: 1, nights: 7, region: 'argentina', kind: 'beach', month: '2027-07' }), say('No.')],
+      async () => ({ flights: [] }),
+      undefined,
+      'una playa en Argentina en julio',
+    );
+    assert.equal(searches.length, 0);
+    const answer = seen[1][seen[1].length - 1];
+    assert.ok(answer.role === 'tool' && answer.content.includes('in season'));
   });
 
   it('is off without a model', async () => {

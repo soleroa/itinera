@@ -2,51 +2,115 @@
  * Where "anywhere in Europe" looks: well-connected cities, with their airport codes so no lookup is
  * needed. A fixed list on purpose: each city costs a flight search of a few seconds.
  */
+export const KINDS = ['beach', 'snow', 'nature', 'city'] as const;
+export type Kind = (typeof KINDS)[number];
+
 export interface Destination {
   city: string;
   airports: string;
-  /** How to ask for hotels, when the name alone is ambiguous. */
-  stayCity?: string;
+  /** How to ask for hotels: with the country, or "Mendoza" finds hotels in Oklahoma. */
+  stayCity: string;
+  /** What one goes there for, and in which months (1-12) it is in season. */
+  kinds: Partial<Record<Kind, number[]>>;
+  /** Only looked at when a kind is asked for, so a whole region stays quick to compare. */
+  onlyByKind?: boolean;
 }
 
-const PLACES = {
+export type Region = 'argentina' | 'south_america' | 'caribbean' | 'europe';
+
+const ALL_YEAR = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const SOUTH_SUMMER = [12, 1, 2, 3];
+const SOUTH_WINTER = [6, 7, 8, 9];
+const NORTH_SUMMER = [6, 7, 8, 9];
+
+const place = (
+  city: string,
+  airports: string,
+  country: string,
+  kinds: Destination['kinds'],
+  more: { stayName?: string; onlyByKind?: boolean } = {},
+): Destination => ({
+  city,
+  airports,
+  stayCity: `${more.stayName ?? city}, ${country}`,
+  kinds,
+  ...(more.onlyByKind ? { onlyByKind: true } : {}),
+});
+const extra = { onlyByKind: true };
+const bigCity = { city: ALL_YEAR };
+
+const PLACES: Record<Region, Destination[]> = {
   argentina: [
-    { city: 'Bariloche', airports: 'BRC', stayCity: 'Bariloche, Argentina' },
-    { city: 'Mendoza', airports: 'MDZ', stayCity: 'Mendoza, Argentina' },
-    { city: 'Salta', airports: 'SLA', stayCity: 'Salta, Argentina' },
-    { city: 'Iguazú', airports: 'IGR', stayCity: 'Puerto Iguazú, Argentina' },
-    { city: 'Córdoba', airports: 'COR', stayCity: 'Córdoba, Argentina' },
-    { city: 'Ushuaia', airports: 'USH', stayCity: 'Ushuaia, Argentina' },
-    { city: 'El Calafate', airports: 'FTE', stayCity: 'El Calafate, Argentina' },
-    { city: 'Tucumán', airports: 'TUC', stayCity: 'San Miguel de Tucumán, Argentina' },
+    place('Bariloche', 'BRC', 'Argentina', { snow: SOUTH_WINTER, nature: ALL_YEAR }),
+    place('Mendoza', 'MDZ', 'Argentina', { nature: ALL_YEAR, city: ALL_YEAR }),
+    place('Salta', 'SLA', 'Argentina', { nature: ALL_YEAR }),
+    place('Iguazú', 'IGR', 'Argentina', { nature: ALL_YEAR }, { stayName: 'Puerto Iguazú' }),
+    place('Córdoba', 'COR', 'Argentina', bigCity),
+    place('Ushuaia', 'USH', 'Argentina', { snow: SOUTH_WINTER, nature: ALL_YEAR }),
+    place('El Calafate', 'FTE', 'Argentina', { nature: ALL_YEAR }),
+    place('Tucumán', 'TUC', 'Argentina', bigCity, { stayName: 'San Miguel de Tucumán' }),
+    place('Mar del Plata', 'MDQ', 'Argentina', { beach: SOUTH_SUMMER }, extra),
+    place('San Martín de los Andes', 'CPC', 'Argentina', { snow: SOUTH_WINTER, nature: ALL_YEAR }, extra),
   ],
   south_america: [
-    { city: 'Montevideo', airports: 'MVD', stayCity: 'Montevideo, Uruguay' },
-    { city: 'Santiago', airports: 'SCL', stayCity: 'Santiago, Chile' },
-    { city: 'Florianópolis', airports: 'FLN', stayCity: 'Florianópolis, Brazil' },
-    { city: 'Rio de Janeiro', airports: 'GIG+SDU', stayCity: 'Rio de Janeiro, Brazil' },
-    { city: 'São Paulo', airports: 'GRU+CGH', stayCity: 'São Paulo, Brazil' },
+    place('Montevideo', 'MVD', 'Uruguay', bigCity),
+    place('Santiago', 'SCL', 'Chile', { snow: SOUTH_WINTER, city: ALL_YEAR }),
+    place('Florianópolis', 'FLN', 'Brazil', { beach: [11, 12, 1, 2, 3, 4] }),
+    place('Rio de Janeiro', 'GIG+SDU', 'Brazil', { beach: [10, 11, 12, 1, 2, 3, 4], city: ALL_YEAR }),
+    place('São Paulo', 'GRU+CGH', 'Brazil', bigCity),
+    place('Salvador', 'SSA', 'Brazil', { beach: ALL_YEAR }, extra),
+    place('Natal', 'NAT', 'Brazil', { beach: ALL_YEAR }, extra),
+  ],
+  caribbean: [
+    place('Cancún', 'CUN', 'Mexico', { beach: ALL_YEAR }),
+    place('Punta Cana', 'PUJ', 'Dominican Republic', { beach: ALL_YEAR }),
+    place('Aruba', 'AUA', 'Aruba', { beach: ALL_YEAR }),
+    place('Cartagena', 'CTG', 'Colombia', { beach: ALL_YEAR, city: ALL_YEAR }),
   ],
   europe: [
-    { city: 'Madrid', airports: 'MAD', stayCity: 'Madrid, Spain' },
-    { city: 'Barcelona', airports: 'BCN', stayCity: 'Barcelona, Spain' },
-    { city: 'Lisbon', airports: 'LIS', stayCity: 'Lisbon, Portugal' },
-    { city: 'Porto', airports: 'OPO', stayCity: 'Porto, Portugal' },
-    { city: 'Rome', airports: 'FCO+CIA', stayCity: 'Rome, Italy' },
-    { city: 'Milan', airports: 'MXP+LIN+BGY', stayCity: 'Milan, Italy' },
-    { city: 'Paris', airports: 'CDG+ORY', stayCity: 'Paris, France' },
-    { city: 'London', airports: 'LHR+LGW', stayCity: 'London, United Kingdom' },
-    { city: 'Amsterdam', airports: 'AMS', stayCity: 'Amsterdam, Netherlands' },
-    { city: 'Berlin', airports: 'BER', stayCity: 'Berlin, Germany' },
-    { city: 'Frankfurt', airports: 'FRA', stayCity: 'Frankfurt, Germany' },
-    { city: 'Vienna', airports: 'VIE', stayCity: 'Vienna, Austria' },
-    { city: 'Athens', airports: 'ATH', stayCity: 'Athens, Greece' },
-    { city: 'Istanbul', airports: 'IST+SAW', stayCity: 'Istanbul, Turkey' },
+    place('Madrid', 'MAD', 'Spain', bigCity),
+    place('Barcelona', 'BCN', 'Spain', { beach: NORTH_SUMMER, city: ALL_YEAR }),
+    place('Lisbon', 'LIS', 'Portugal', bigCity),
+    place('Porto', 'OPO', 'Portugal', bigCity),
+    place('Rome', 'FCO+CIA', 'Italy', bigCity),
+    place('Milan', 'MXP+LIN+BGY', 'Italy', bigCity),
+    place('Paris', 'CDG+ORY', 'France', bigCity),
+    place('London', 'LHR+LGW', 'United Kingdom', bigCity),
+    place('Amsterdam', 'AMS', 'Netherlands', bigCity),
+    place('Berlin', 'BER', 'Germany', bigCity),
+    place('Frankfurt', 'FRA', 'Germany', bigCity),
+    place('Vienna', 'VIE', 'Austria', bigCity),
+    place('Athens', 'ATH', 'Greece', bigCity),
+    place('Istanbul', 'IST+SAW', 'Turkey', bigCity),
+    place('Málaga', 'AGP', 'Spain', { beach: NORTH_SUMMER }, extra),
+    place('Palma de Mallorca', 'PMI', 'Spain', { beach: NORTH_SUMMER }, extra),
+    place('Nice', 'NCE', 'France', { beach: NORTH_SUMMER }, extra),
+    place('Santorini', 'JTR', 'Greece', { beach: NORTH_SUMMER }, extra),
   ],
-} satisfies Record<string, Destination[]>;
-
-export const REGIONS: Record<string, Destination[]> = {
-  ...PLACES,
-  /** Everything a short trip from Argentina can reach. */
-  short_haul: [...PLACES.argentina, ...PLACES.south_america],
 };
+
+/** `short_haul` is everything a short trip from Argentina reaches without crossing an ocean or the equator. */
+const GROUPS = {
+  argentina: ['argentina'],
+  south_america: ['south_america'],
+  caribbean: ['caribbean'],
+  europe: ['europe'],
+  short_haul: ['argentina', 'south_america'],
+} satisfies Record<string, Region[]>;
+
+export const REGIONS = Object.keys(GROUPS);
+
+/**
+ * The cities to compare: a region's usual ones, or, for a kind of trip, those in season that month.
+ * With a kind and no region, everywhere but Europe (a different price range) is considered.
+ */
+export function destinationsFor(region: string | undefined, kind?: Kind, month?: number): Destination[] {
+  const regions: Region[] | undefined = region
+    ? GROUPS[region as keyof typeof GROUPS]
+    : kind
+      ? ['argentina', 'south_america', 'caribbean']
+      : undefined;
+  const places = (regions ?? []).flatMap((r) => PLACES[r]);
+  if (!kind) return places.filter((p) => !p.onlyByKind);
+  return places.filter((p) => p.kinds[kind]?.includes(month!));
+}

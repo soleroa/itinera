@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { cleanText } from '../common/validation';
 import { Accommodation, AccommodationTool } from '../tools/accommodation.tool';
 import { Flight, FlightsTool } from '../tools/flights.tool';
-import { Destination, REGIONS } from './destinations';
+import { Destination, destinationsFor, Kind, KINDS, REGIONS } from './destinations';
 import { holidayTrip } from './holidays';
 import type { ToolDefinition } from './groq.client';
 
@@ -49,6 +49,8 @@ export type ChatCard =
 export interface ToolContext {
   /** YYYY-MM-DD. */
   today: string;
+  /** Everything the traveler typed, to check what the model claims they asked for. */
+  said: string;
   signal: AbortSignal;
   progress: (text: string) => void;
   /** Flight searches this message may still spend; shared by every tool call in it. */
@@ -66,12 +68,14 @@ export class ToolInputError extends Error {}
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
-const MAX_CITIES = 15;
+const MAX_CITIES = 18;
 /** Day of the month every city is priced on first, and the extra days tried for the cheapest ones. */
 const SWEEP_DAY = 15;
 const REFINE_DAYS = [4, 10, 23];
 const REFINE_CITIES = 3;
 const SHOWN_FLIGHTS = 5;
+const DEFAULT_NIGHTS = 7;
+const SAID_A_LENGTH = /noche|d[ií]as?\b|semana|finde|fin de|night|days?\b|week/i;
 /** Cities that also get a hotel search (each one spends SerpApi quota). */
 const STAY_CITIES = 4;
 const GOOD_RATING = 4;
@@ -109,7 +113,12 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
         type: 'object',
         properties: {
           ...common,
-          region: { type: 'string', enum: Object.keys(REGIONS) },
+          region: { type: 'string', enum: REGIONS },
+          kind: {
+            type: 'string',
+            enum: KINDS,
+            description: 'A kind of trip ("a beach", "snow"): only places in season are compared. Region is then optional.',
+          },
           destinations: {
             type: 'array',
             items: { type: 'string' },
@@ -121,7 +130,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
             type: 'string',
             description: 'YYYY-MM-DD of a holiday the trip must include. The dates are then chosen for you: omit month, departure and nights.',
           },
-          nights: { type: 'integer', minimum: 1, maximum: 30 },
+          nights: { type: 'integer', minimum: 1, maximum: 30, description: 'Only if the traveler said a length; 7 otherwise.' },
           include_stays: { type: 'boolean', description: 'Also price a hotel for the cities with the cheapest flights.' },
           max_budget_usd: { type: 'number', description: 'Total budget for everyone. Implies include_stays.' },
         },
@@ -184,12 +193,13 @@ export class ChatTools {
     const around = holiday ? holidayTrip(holiday) : undefined;
     const nights = around
       ? Math.round((Date.parse(around.returnDate) - Date.parse(around.departure)) / 86_400_000)
-      : whole(args.nights, 'nights', 30);
-    const cities = candidates(args, origin);
+      : // A length the traveler never gave is the model's invention: it likes 3 nights.
+        whole((SAID_A_LENGTH.test(context.said) ? args.nights : undefined) ?? DEFAULT_NIGHTS, 'nights', 30);
     const maxBudget = args.max_budget_usd == null ? undefined : Number(args.max_budget_usd);
     if (maxBudget !== undefined && !(maxBudget > 0)) throw new ToolInputError('max_budget_usd must be a positive number.');
     const wantStays = args.include_stays === true || maxBudget !== undefined;
     const { sweep, refine } = departureDates(around ? { departure: around.departure } : args, context.today);
+    const cities = candidates(args, origin, Number(sweep.slice(5, 7)), context.said);
 
     const best = new Map<string, ComparisonRow>();
     const failed = new Set<string>();
@@ -274,7 +284,7 @@ export class ChatTools {
         const city = cities.find((c) => c.city === row.city)!;
         try {
           const { accommodations } = await this.accommodation.execute({
-            city: city.stayCity ?? city.city,
+            city: city.stayCity,
             checkIn: row.departure,
             checkOut: row.returnDate,
             guests: travelers,
@@ -346,14 +356,25 @@ function futureDate(value: unknown, field: string, today: string): string {
   return value;
 }
 
-function candidates(args: Record<string, unknown>, origin: string): Destination[] {
+function candidates(args: Record<string, unknown>, origin: string, month: number, said: string): Destination[] {
   const listed = Array.isArray(args.destinations)
     ? [...new Set(args.destinations.map(cleanText).filter((c): c is string => !!c))]
     : [];
-  if (listed.length > 0) return listed.slice(0, MAX_CITIES).map((city) => ({ city, airports: city }));
-  const region = typeof args.region === 'string' ? REGIONS[args.region] : undefined;
-  if (!region) throw new ToolInputError(`Give destinations, or a region: ${Object.keys(REGIONS).join(', ')}.`);
-  return region.filter((d) => d.city.toLowerCase() !== origin.toLowerCase());
+  if (listed.length > 0) {
+    return listed.slice(0, MAX_CITIES).map((city) => ({ city, airports: city, stayCity: city, kinds: {} }));
+  }
+  const kind = KINDS.find((k) => k === args.kind) as Kind | undefined;
+  let region = typeof args.region === 'string' && REGIONS.includes(args.region) ? args.region : undefined;
+  // The model tends to narrow "a beach" to Argentina on its own, leaving one city to compare.
+  if (kind && (region === 'argentina' || region === 'short_haul') && !/argentin/i.test(said)) region = undefined;
+  if (!region && !kind) throw new ToolInputError(`Give destinations, a kind, or a region: ${REGIONS.join(', ')}.`);
+  const found = destinationsFor(region, kind, month).filter((d) => d.city.toLowerCase() !== origin.toLowerCase());
+  if (found.length === 0) {
+    throw new ToolInputError(
+      `No ${kind} destination ${region ? `in ${region} ` : ''}is in season in month ${month}. Try another region or month, and tell the traveler why.`,
+    );
+  }
+  return found.slice(0, MAX_CITIES);
 }
 
 /** A fixed date is used as is; for a month, one day for every city and more for the cheapest. */

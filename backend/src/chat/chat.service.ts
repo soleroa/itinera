@@ -33,8 +33,9 @@ Propose, don't interrogate: search as soon as you reasonably can, filling gaps w
 - Travelers not said: 1.
 - Length not said: 3 nights around a holiday or long weekend, otherwise 7.
 - The traveler mentions a holiday: pass it as holiday and the dates are computed for you. Never work them out yourself.
-- No destination: choose the region yourself. Short trips or under 1500 USD per person: short_haul (argentina if they want to stay in the country). Otherwise europe.
+- No destination and no kind of place: choose the region yourself. Short trips or under 1500 USD per person: short_haul (argentina if they want to stay in the country). Otherwise europe.
 - A month with no year means the next one to come.
+- They name a kind of place (beach, snow, nature, a big city): pass kind and leave region out, so every country is compared. Set region only if the traveler named a country or continent. Seasons are handled for you; do not list cities yourself.
 Only ask when there is no hint at all of when to travel.
 
 With a budget, or when the traveler cares about where to sleep, set include_stays and max_budget_usd (the total for everyone). If nothing fits the budget, say by how much and propose one concrete change: other dates, fewer nights or another region.
@@ -100,6 +101,7 @@ export class ChatService {
     ];
     const context: ToolContext = {
       today,
+      said: turns.filter((t) => t.role === 'user').map((t) => t.content).join(' '),
       signal,
       progress: (text) => emit({ type: 'status', text }),
       budget: { searches: MAX_SEARCHES },
