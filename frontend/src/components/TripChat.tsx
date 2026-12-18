@@ -6,6 +6,7 @@ import type { ChatCard, ParsedTrip } from '../types';
 
 const EXAMPLES = [
   'The cheapest city in Europe in March, from Buenos Aires, 10 nights, just me',
+  'A beach in February for two, up to 2000 dollars',
   'Flights from Buenos Aires to Madrid, March 10 to 20, for two',
 ];
 
