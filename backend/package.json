@@ -11,7 +11,8 @@
     "e2e:server": "tsc -p tsconfig.json --outDir .test-dist --incremental false && node .test-dist/e2e/server.js",
     "eval:chat": "tsc -p tsconfig.json --outDir .test-dist --incremental false && node .test-dist/chat/evals/run.js",
     "eval:chat:judge": "npm run eval:chat -- --judge",
-    "lint": "oxlint"
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "tsc -p tsconfig.json --noEmit --incremental false"
   },
   "keywords": [],
   "author": "",
@@ -53,5 +54,6 @@
   },
   "engines": {
     "node": ">=22.12"
-  }
+  },
+  "packageManager": "npm@10.9.8"
 }

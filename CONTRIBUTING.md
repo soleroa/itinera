@@ -14,7 +14,7 @@ Also: Itinera plans **itineraries**; the budget is a constraint, not the headlin
 
 ## Getting set up
 
-You need Node.js >= 22.12 (`nvm use` reads `.nvmrc`). The README explains the API keys; none of the
+You need Node.js >= 22.12; CI uses the exact version in `.nvmrc` (`nvm install` reads it). The README explains the API keys; none of the
 tests need them.
 
 ```bash
@@ -29,8 +29,8 @@ Optional PostgreSQL for saved and shared trips: `docker compose up -d`.
 Run what CI runs:
 
 ```bash
-cd backend  && npm run lint && npm run build && npm test && npm audit --omit=dev --audit-level=high
-cd frontend && npm run lint && npm run build && npm test
+cd backend  && npm ci && npm audit --audit-level=high && npm run lint && npm run typecheck && npm test && npm run build
+cd frontend && npm ci && npm audit --audit-level=high && npm run lint && npm run typecheck && npm test && npm run build
 cd frontend && npx playwright install chromium && npm run test:e2e   # browser tests, canned backend
 ```
 
