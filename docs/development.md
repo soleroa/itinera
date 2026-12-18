@@ -73,6 +73,15 @@ cd frontend && npm run test:e2e  # 6 browser tests (Playwright, Chromium): the w
 cd frontend && npm run lint   # oxlint; `npm run build` also type-checks
 ```
 
+#### Chat evals
+
+The tests use a scripted model, so they cannot tell whether the real one understands a traveler.
+`cd backend && npm run eval:chat` runs the phrases in [cases.ts](../backend/src/chat/evals/cases.ts)
+against Groq (it needs `GROQ_API_KEY`) with made-up flights and hotels, and checks what was searched:
+dates, travelers, nights, cities and that no price in the reply is invented. It spends no SerpApi
+quota. Run it after changing the prompt, a tool or the model; name cases to run only those
+(`npm run eval:chat -- snow-july`). Free Groq plans are rate limited, so a full run can take minutes.
+
 The end-to-end tests ([backend/src/e2e](../backend/src/e2e)) start the real NestJS app on a free port
 and call it over HTTP: validation, rate limiting, analytics and the whole share-link life cycle
 (create, read, edit, delete) run for real. Only Google, SerpApi and PostgreSQL are replaced by
