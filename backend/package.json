@@ -10,6 +10,7 @@
     "test": "tsc -p tsconfig.json --outDir .test-dist --incremental false && node --test \".test-dist/**/*.spec.js\"",
     "e2e:server": "tsc -p tsconfig.json --outDir .test-dist --incremental false && node .test-dist/e2e/server.js",
     "eval:chat": "tsc -p tsconfig.json --outDir .test-dist --incremental false && node .test-dist/chat/evals/run.js",
+    "eval:chat:judge": "npm run eval:chat -- --judge",
     "lint": "oxlint"
   },
   "keywords": [],
@@ -46,6 +47,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.1.2",
     "@types/pg": "^8.23.1",
+    "deepeval": "^0.9.26",
     "oxlint": "^1.97.0",
     "typescript": "^6.0.3"
   },

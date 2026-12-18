@@ -82,7 +82,12 @@ dates, travelers, nights, cities and that no price in the reply is invented. It 
 quota. Run it after changing the prompt, a tool or the model; name cases to run only those
 (`npm run eval:chat -- snow-july`). Free Groq plans are rate limited, so a full run can take minutes.
 
-With Langfuse keys set, eval runs are traced under the `eval` environment.
+`npm run eval:chat:judge` also scores how each reply is worded with [DeepEval](https://deepeval.com):
+language, whether it proposes instead of interrogating, whether its details come from the results,
+and, when nothing was searched, whether it is honest about it. The criteria are in
+[judge.ts](../backend/src/chat/evals/judge.ts). The judge is a model too (`EVAL_JUDGE_MODEL`, the
+chat's default otherwise), so read its reason before trusting a failure. It costs about three more
+model calls per case. With Langfuse keys set, eval runs are traced under the `eval` environment.
 
 The end-to-end tests ([backend/src/e2e](../backend/src/e2e)) start the real NestJS app on a free port
 and call it over HTTP: validation, rate limiting, analytics and the whole share-link life cycle

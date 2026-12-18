@@ -2,6 +2,7 @@ import './env';
 import { propagateAttributes } from '@langfuse/tracing';
 import { nightsOf, grade, Search } from './grade';
 import { CASES, EvalCase, TODAY } from './cases';
+import { judge } from './judge';
 import { startTracing, stopTracing } from '../../observability/tracing';
 import { ChatEvent, ChatService } from '../chat.service';
 import { ChatTools } from '../chat.tools';
@@ -10,6 +11,7 @@ import { GroqClient } from '../groq.client';
 /**
  * Runs the cases against the real model, with made-up flights and hotels: it checks what the chat
  * decides to search, and spends no SerpApi quota. `npm run eval:chat [-- name ...]`.
+ * With `--judge`, DeepEval also has a model score how each reply is worded.
  * With Langfuse keys, every run is traced under the `eval` environment.
  */
 const PRICE = 500;
@@ -48,11 +50,13 @@ async function main() {
       ),
     );
 
-  const names = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const judged = args.includes('--judge');
+  const names = args.filter((a) => a !== '--judge');
   const cases = names.length ? CASES.filter((c) => names.includes(c.name)) : CASES;
   let passed = 0;
   let notRun = 0;
-  for (const [index, one] of cases.entries()) {
+  for (const one of cases) {
     let result = await runCase(chat, one);
     const unavailable = () => result.events.find((e) => e.type === 'error' && /usage limit|unavailable/.test(e.message));
     for (let i = 1; i < RATE_LIMIT_TRIES && unavailable(); i++) {
@@ -63,12 +67,10 @@ async function main() {
     if (unavailable()) {
       notRun++;
       console.log(`SKIP ${one.name}: the model was unavailable`);
-      // Still limited after all those waits: it is the daily quota, and the rest would only wait too.
-      notRun += cases.length - index - 1;
-      console.log('Stopping: the model stays unavailable (daily limit?). Run the rest later, by name.');
-      break;
+      continue;
     }
     const failures = grade(one.expected, result.searches, result.events, [PRICE, HOTEL, PRICE + HOTEL]);
+    if (judged) failures.push(...(await judge(one, result.events, key)));
     if (failures.length === 0) passed++;
     console.log(`${failures.length ? 'FAIL' : 'ok  '} ${one.name}`);
     for (const failure of failures) console.log(`       ${failure}`);

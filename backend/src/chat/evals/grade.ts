@@ -51,7 +51,8 @@ export function grade(expected: Expected, searches: Search[], events: ChatEvent[
     if (wrong) failures.push(why(wrong));
   };
   const { origin, travelers, nights, month, departure, returnDate } = expected;
-  if (origin) every((s) => s.origin.startsWith(origin), (s) => `origin ${s.origin}, not ${origin}`);
+  const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (origin) every((s) => plain(s.origin).startsWith(plain(origin)), (s) => `origin ${s.origin}, not ${origin}`);
   if (travelers) every((s) => s.passengers === travelers, (s) => `${s.passengers} travelers, not ${travelers}`);
   if (nights) every((s) => nightsOf(s) === nights, (s) => `${nightsOf(s)} nights, not ${nights}`);
   if (month) every((s) => s.departureDate.startsWith(month), (s) => `leaves ${s.departureDate}, not in ${month}`);
