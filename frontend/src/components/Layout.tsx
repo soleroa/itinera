@@ -1,6 +1,17 @@
 import type { ReactNode } from 'react';
 
-export function Header({ onHome, onTrips, tripCount = 0 }: { onHome?: () => void; onTrips?: () => void; tripCount?: number }) {
+export function Header({
+  onHome,
+  onTrips,
+  onChat,
+  tripCount = 0,
+}: {
+  onHome?: () => void;
+  onTrips?: () => void;
+  /** Absent when the server has no chat. */
+  onChat?: () => void;
+  tripCount?: number;
+}) {
   return (
     <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
       <button onClick={onHome} className="group flex items-baseline gap-2" aria-label="Itinera, start over">
@@ -11,6 +22,14 @@ export function Header({ onHome, onTrips, tripCount = 0 }: { onHome?: () => void
       </button>
       <div className="flex items-center gap-5">
         <span className="label hidden sm:block">Real prices · Real routes</span>
+        {onChat && (
+          <button
+            onClick={onChat}
+            className="border border-ink bg-mark px-4 py-2 font-mono text-xs font-medium uppercase tracking-widest text-black transition hover:bg-ink hover:text-paper"
+          >
+            Chat
+          </button>
+        )}
         {onTrips && (
           <button
             onClick={onTrips}

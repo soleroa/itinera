@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { TripAssistant } from './components/TripAssistant';
 import { TripItineraries } from './components/ItineraryPlanner';
 import { Footer, Header, Ticker } from './components/Layout';
+import { TripChat } from './components/TripChat';
 import { TripLoading } from './components/TripLoading';
 import { TripOptions } from './components/TripOptions';
 import { TripChosen, TripError } from './components/TripResult';
@@ -10,12 +11,15 @@ import { SavedTrips } from './components/SavedTrips';
 import { ShareButton, SharedBanner } from './components/ShareBar';
 import { track } from './lib/analytics';
 import { useSavedTrips } from './lib/saved-trips';
+import { useChat } from './lib/use-chat';
 import { fetchSharedTrip, sharedIdFromLocation, shareUrl, type RemoteTripData } from './lib/server-trips';
 import { fetchTripOptions, TripsError } from './lib/trips-client';
 import type { ParsedTrip, TripOption, TripOptionsResponse, TripRequest } from './types';
 
 type Phase =
-  | { name: 'planning' }
+  // `prefill`: a trip picked in the chat, loaded into the form for review.
+  | { name: 'planning'; prefill?: ParsedTrip }
+  | { name: 'chat' }
   | { name: 'loading'; trip: TripRequest }
   | { name: 'options'; trip: TripRequest; data: TripOptionsResponse }
   | { name: 'dashboard' }
@@ -31,6 +35,7 @@ export default function App() {
     sharedIdFromLocation() ? { name: 'shared-loading' } : { name: 'planning' },
   );
   const saved = useSavedTrips();
+  const chat = useChat();
   const leaveShared = () => {
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
   };
@@ -59,6 +64,11 @@ export default function App() {
     leaveShared();
     window.scrollTo({ top: 0 });
     setPhase({ name: 'dashboard' });
+  };
+  const showChat = () => {
+    leaveShared();
+    window.scrollTo({ top: 0 });
+    setPhase({ name: 'chat' });
   };
   const openSaved = (id: string) => {
     const found = saved.trips.find((t) => t.id === id);
@@ -93,11 +103,21 @@ export default function App() {
 
   return (
     <div className="flex min-h-svh flex-col">
-      <Header onHome={reset} onTrips={showTrips} tripCount={saved.trips.length} />
+      <Header onHome={reset} onTrips={showTrips} tripCount={saved.trips.length} onChat={chat.available ? showChat : undefined} />
       <Ticker />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-8 pt-8 sm:px-8">
-        {phase.name === 'planning' && <Landing onSubmit={handleSubmit} />}
+        {phase.name === 'planning' && <Landing onSubmit={handleSubmit} initial={phase.prefill} />}
+        {phase.name === 'chat' && (
+          <TripChat
+            chat={chat}
+            onPlan={(prefill) => {
+              track('chat_result_planned');
+              window.scrollTo({ top: 0 });
+              setPhase({ name: 'planning', prefill });
+            }}
+          />
+        )}
         {phase.name === 'loading' && <TripLoading trip={phase.trip} />}
         {phase.name === 'options' && (
           <TripOptions
@@ -196,8 +216,10 @@ const PROOF = [
   { n: '03', title: 'Flights and a stay that fit', text: 'Real prices, checked against your budget.' },
 ] as const;
 
-function Landing({ onSubmit }: { onSubmit: (trip: TripRequest) => void }) {
-  const [prefill, setPrefill] = useState<{ id: number; trip: ParsedTrip }>();
+function Landing({ onSubmit, initial }: { onSubmit: (trip: TripRequest) => void; initial?: ParsedTrip }) {
+  const [prefill, setPrefill] = useState<{ id: number; trip: ParsedTrip } | undefined>(
+    initial && { id: 1, trip: initial },
+  );
   return (
     // Two halves from lg up: the pitch on the left, the form beside it; stacked on small screens.
     <div className="grid items-start gap-12 pb-10 pt-4 lg:grid-cols-2 lg:gap-16 lg:pt-8">

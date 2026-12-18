@@ -168,3 +168,33 @@ export interface ParsedTrip {
   /** A sentence about assumptions made or fields left empty. */
   note: string | null;
 }
+
+/** One city of a chat comparison: its cheapest round trip among the dates tried. */
+export interface ComparisonRow {
+  city: string;
+  price: number;
+  departure: string;
+  returnDate: string;
+  airline: string;
+  stops: number;
+  link: string;
+}
+
+/** Search results shown in the chat, built by the server's code (never written by the model). */
+export type ChatCard =
+  | {
+      kind: 'flights';
+      origin: string;
+      destination: string;
+      departure: string;
+      returnDate: string;
+      travelers: number;
+      flights: Flight[];
+    }
+  | { kind: 'comparison'; origin: string; nights: number; travelers: number; rows: ComparisonRow[]; failed: string[] };
+
+export type ChatEvent =
+  | { type: 'status'; text: string }
+  | { type: 'card'; card: ChatCard }
+  | { type: 'message'; text: string; memo?: string }
+  | { type: 'error'; message: string };
