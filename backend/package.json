@@ -9,7 +9,8 @@
     "start:prod": "node dist/main",
     "test": "tsc -p tsconfig.json --outDir .test-dist --incremental false && node --test \".test-dist/**/*.spec.js\"",
     "e2e:server": "tsc -p tsconfig.json --outDir .test-dist --incremental false && node .test-dist/e2e/server.js",
-    "lint": "oxlint"
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "tsc -p tsconfig.json --noEmit --incremental false"
   },
   "keywords": [],
   "author": "",
@@ -42,5 +43,6 @@
   },
   "engines": {
     "node": ">=22.12"
-  }
+  },
+  "packageManager": "npm@10.9.8"
 }

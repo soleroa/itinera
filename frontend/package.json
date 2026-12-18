@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint",
+    "lint": "oxlint --deny-warnings",
+    "typecheck": "tsc -b",
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test"
@@ -35,5 +36,6 @@
   },
   "engines": {
     "node": ">=22.12"
-  }
+  },
+  "packageManager": "npm@10.9.8"
 }
