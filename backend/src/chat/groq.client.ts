@@ -1,3 +1,4 @@
+import { startActiveObservation } from '@langfuse/tracing';
 import { fetchWithTimeout } from '../common/http';
 
 /** The slice of Groq's OpenAI-compatible API the chat uses. */
@@ -35,7 +36,14 @@ const TIMEOUT_MS = 60_000;
 /** A rate limit that clears within this long is waited out; a longer one is reported. */
 const MAX_WAIT_S = 30;
 
-export class RateLimitedError extends Error {}
+export class RateLimitedError extends Error {
+  /** How long until the limit clears; the free plan's daily one takes many minutes. */
+  readonly minutes: number;
+  constructor(waitSeconds: number) {
+    super('Groq rate limit reached.');
+    this.minutes = Math.max(1, Math.ceil((Number.isFinite(waitSeconds) ? waitSeconds : 0) / 60));
+  }
+}
 
 export class GroqClient implements ChatModel {
   constructor(
@@ -44,8 +52,24 @@ export class GroqClient implements ChatModel {
     private readonly sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
   ) {}
 
-  async complete(messages: ModelMessage[], tools: ToolDefinition[]): Promise<ModelReply> {
-    // One retry: for a short rate limit, or a tool call the model wrote badly.
+  complete(messages: ModelMessage[], tools: ToolDefinition[]): Promise<ModelReply> {
+    return startActiveObservation(
+      'groq',
+      async (generation) => {
+        generation.update({ model: this.model, input: { messages, tools } });
+        const { reply, usage } = await this.request(messages, tools);
+        generation.update({
+          output: reply,
+          ...(usage ? { usageDetails: { input: usage.prompt_tokens, output: usage.completion_tokens } } : {}),
+        });
+        return reply;
+      },
+      { asType: 'generation' },
+    );
+  }
+
+  private async request(messages: ModelMessage[], tools: ToolDefinition[]) {
+    // One retry for a short rate limit; two for a tool call the model wrote badly, which happens more.
     for (let attempt = 0; ; attempt++) {
       const res = await fetchWithTimeout(
         URL,
@@ -66,10 +90,12 @@ export class GroqClient implements ChatModel {
       if (res.ok) {
         const data = (await res.json()) as {
           choices?: Array<{ message?: { content?: string | null; tool_calls?: ToolCall[] } }>;
+          usage?: { prompt_tokens: number; completion_tokens: number };
         };
         const message = data.choices?.[0]?.message;
         if (!message) throw new Error('Groq returned no message.');
-        return { content: message.content ?? null, toolCalls: message.tool_calls ?? [] };
+        const reply: ModelReply = { content: message.content ?? null, toolCalls: message.tool_calls ?? [] };
+        return { reply, usage: data.usage };
       }
 
       const body = await res.text();
@@ -79,9 +105,9 @@ export class GroqClient implements ChatModel {
           await this.sleep(wait * 1000);
           continue;
         }
-        throw new RateLimitedError('Groq rate limit reached.');
+        throw new RateLimitedError(wait);
       }
-      if (attempt === 0 && res.status === 400 && body.includes('tool_use_failed')) continue;
+      if (attempt < 2 && res.status === 400 && body.includes('tool_use_failed')) continue;
       throw new Error(`Groq responded ${res.status}: ${body.slice(0, 300)}`);
     }
   }

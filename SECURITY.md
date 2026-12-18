@@ -14,7 +14,7 @@ In scope: the backend API (`backend/`), the web app (`frontend/`), the saved and
 mechanism (trip ids and edit keys), and rate limiting.
 
 Out of scope: vulnerabilities in third-party services (Google Maps Platform, SerpApi, Anthropic,
-PostHog) or in a deployment you configured yourself.
+Groq, Langfuse, PostHog) or in a deployment you configured yourself.
 
 ## Good to know if you self-host
 

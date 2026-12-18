@@ -8,6 +8,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { startActiveObservation } from '@langfuse/tracing';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { asObject } from '../common/validation';
 import { sanitizeParsedTrip } from './sanitize';
@@ -68,7 +69,7 @@ export class TripParserService {
     }
     let response;
     try {
-      response = await this.client.parse({
+      const params = {
         model: process.env.ANTHROPIC_MODEL || DEFAULT_MODEL,
         max_tokens: 2000,
         system: SYSTEM_PROMPT,
@@ -78,7 +79,18 @@ export class TripParserService {
         betas: ['server-side-fallback-2026-07-01'],
         fallbacks: 'default',
         messages: [{ role: 'user', content: `Today is ${today}.\n\nTrip request:\n${text}` }],
-      });
+      };
+      const client = this.client;
+      response = await startActiveObservation(
+        'trip-parser',
+        async (generation) => {
+          generation.update({ model: params.model, input: { system: SYSTEM_PROMPT, messages: params.messages } });
+          const result = await client.parse(params);
+          generation.update({ output: result.parsed_output, metadata: { stopReason: result.stop_reason ?? null } });
+          return result;
+        },
+        { asType: 'generation' },
+      );
     } catch (error) {
       this.logger.warn(`Trip parsing failed: ${error instanceof Error ? error.message : error}`);
       throw new HttpException('The assistant is unavailable right now. Fill in the form instead.', HttpStatus.BAD_GATEWAY);

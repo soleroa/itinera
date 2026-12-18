@@ -9,6 +9,7 @@ import { DatabaseModule } from './database/database.module';
 import { SavedTripsModule } from './saved-trips/saved-trips.module';
 import { TripParserModule } from './trip-parser/trip-parser.module';
 import { ChatModule } from './chat/chat.module';
+import { TracingModule } from './observability/tracing';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { ChatModule } from './chat/chat.module';
       },
     ]),
     AnalyticsModule,
+    TracingModule,
     DatabaseModule,
     SavedTripsModule,
     TripParserModule,

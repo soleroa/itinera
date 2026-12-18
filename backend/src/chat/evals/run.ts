@@ -1,6 +1,8 @@
-import 'dotenv/config';
+import './env';
+import { propagateAttributes } from '@langfuse/tracing';
 import { nightsOf, grade, Search } from './grade';
 import { CASES, EvalCase, TODAY } from './cases';
+import { startTracing, stopTracing } from '../../observability/tracing';
 import { ChatEvent, ChatService } from '../chat.service';
 import { ChatTools } from '../chat.tools';
 import { GroqClient } from '../groq.client';
@@ -8,6 +10,7 @@ import { GroqClient } from '../groq.client';
 /**
  * Runs the cases against the real model, with made-up flights and hotels: it checks what the chat
  * decides to search, and spends no SerpApi quota. `npm run eval:chat [-- name ...]`.
+ * With Langfuse keys, every run is traced under the `eval` environment.
  */
 const PRICE = 500;
 const HOTEL = 200;
@@ -18,13 +21,16 @@ const RATE_LIMIT_TRIES = 4;
 async function runCase(chat: (searches: Search[]) => ChatService, one: EvalCase) {
   const searches: Search[] = [];
   const events: ChatEvent[] = [];
-  await chat(searches).reply(one.turns, (e) => events.push(e), undefined, TODAY);
+  await propagateAttributes({ traceName: `eval:${one.name}`, tags: ['eval'] }, () =>
+    chat(searches).reply(one.turns, (e) => events.push(e), undefined, TODAY),
+  );
   return { searches, events };
 }
 
 async function main() {
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new Error('GROQ_API_KEY is not set (backend/.env).');
+  startTracing();
   const model = new GroqClient(key);
   const chat = (searches: Search[]) =>
     new ChatService(
@@ -46,7 +52,7 @@ async function main() {
   const cases = names.length ? CASES.filter((c) => names.includes(c.name)) : CASES;
   let passed = 0;
   let notRun = 0;
-  for (const one of cases) {
+  for (const [index, one] of cases.entries()) {
     let result = await runCase(chat, one);
     const unavailable = () => result.events.find((e) => e.type === 'error' && /usage limit|unavailable/.test(e.message));
     for (let i = 1; i < RATE_LIMIT_TRIES && unavailable(); i++) {
@@ -57,7 +63,10 @@ async function main() {
     if (unavailable()) {
       notRun++;
       console.log(`SKIP ${one.name}: the model was unavailable`);
-      continue;
+      // Still limited after all those waits: it is the daily quota, and the rest would only wait too.
+      notRun += cases.length - index - 1;
+      console.log('Stopping: the model stays unavailable (daily limit?). Run the rest later, by name.');
+      break;
     }
     const failures = grade(one.expected, result.searches, result.events, [PRICE, HOTEL, PRICE + HOTEL]);
     if (failures.length === 0) passed++;
@@ -71,6 +80,7 @@ async function main() {
     }
   }
   console.log(`\n${passed}/${cases.length - notRun} passed${notRun ? `, ${notRun} not run` : ''}`);
+  await stopTracing();
   process.exit(passed === cases.length ? 0 : 1);
 }
 

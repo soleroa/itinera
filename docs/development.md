@@ -82,6 +82,8 @@ dates, travelers, nights, cities and that no price in the reply is invented. It 
 quota. Run it after changing the prompt, a tool or the model; name cases to run only those
 (`npm run eval:chat -- snow-july`). Free Groq plans are rate limited, so a full run can take minutes.
 
+With Langfuse keys set, eval runs are traced under the `eval` environment.
+
 The end-to-end tests ([backend/src/e2e](../backend/src/e2e)) start the real NestJS app on a free port
 and call it over HTTP: validation, rate limiting, analytics and the whole share-link life cycle
 (create, read, edit, delete) run for real. Only Google, SerpApi and PostgreSQL are replaced by

@@ -1,4 +1,5 @@
 import { BadRequestException, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { startActiveObservation } from '@langfuse/tracing';
 import { asObject } from '../common/validation';
 import { upcomingHolidays } from './holidays';
 import { ChatCard, ChatTools, TOOL_DEFINITIONS, ToolContext, ToolInputError } from './chat.tools';
@@ -26,6 +27,16 @@ const MAX_TURNS = 10;
 const MAX_STEPS = 5;
 const MAX_SEARCHES = 30;
 
+/** "January to December are in 2027", spelled out: the model has called next March "already past". */
+function nextMonths(today: string): string {
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const name = (m: number) => new Date(Date.UTC(2000, m - 1, 1)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+  const next = month === 1 ? '' : `January to ${name(month - 1)} are in ${year + 1}`;
+  const rest = `${name(month)} to December are in ${year}`;
+  return next ? `${next}, ${rest}` : rest;
+}
+
 const systemPrompt = (today: string) => `You are Itinera's trip assistant. Today is ${today}. Reply in the traveler's language (for Spanish, Argentine voseo), briefly and in plain text.
 
 Propose, don't interrogate: search as soon as you reasonably can, filling gaps with sensible assumptions and saying them in your reply so the traveler can change them.
@@ -34,15 +45,15 @@ Propose, don't interrogate: search as soon as you reasonably can, filling gaps w
 - Length not said: 3 nights around a holiday or long weekend, otherwise 7.
 - The traveler mentions a holiday: pass it as holiday and the dates are computed for you. Never work them out yourself.
 - No destination and no kind of place: choose the region yourself. Short trips or under 1500 USD per person: short_haul (argentina if they want to stay in the country). Otherwise europe.
-- A month with no year means the next one to come.
+- A month with no year means the next one to come: ${nextMonths(today)}. Such dates have not passed.
 - They name a kind of place (beach, snow, nature, a big city): pass kind and leave region out, so every country is compared. Set region only if the traveler named a country or continent. Seasons are handled for you; do not list cities yourself.
-Only ask when there is no hint at all of when to travel.
+With no hint of when, assume next month and say so. Do not search for greetings or things you cannot do.
 
 With a budget, or when the traveler cares about where to sleep, set include_stays and max_budget_usd (the total for everyone). If nothing fits the budget, say by how much and propose one concrete change: other dates, fewer nights or another region.
 
 Next holidays in Argentina: ${upcomingHolidays(today).join('; ')}.
 
-The traveler already sees each search result as a table with prices and links, so do not repeat the list: say which option you recommend and why, with its dates, then suggest a next step. Never state a price, airline or time that is not in a tool result. A comparison only covers the cities and dates tried: say so.
+The traveler already sees each search result as a table with prices and links, so do not repeat the list: say which option you recommend and why, with its dates, then suggest a next step. Never state a price, airline or time that is not in a tool result. Prices are totals for all travelers: never call one per person or divide it. A comparison only covers the cities and dates tried: say so.
 
 You cannot book, and you do not plan the days yet: "Plan this trip" on a result fills in the planner form, which builds the days. There is no booking screen.`;
 
@@ -84,11 +95,37 @@ export class ChatService {
   }
 
   /** Lets the model call tools until it answers in words, reporting everything through `emit`. */
-  async reply(
+  reply(
     turns: ChatTurn[],
     emit: (event: ChatEvent) => void,
     signal: AbortSignal = new AbortController().signal,
     today = new Date().toISOString().slice(0, 10),
+  ): Promise<void> {
+    // One trace per message: the model calls and the searches hang from it.
+    return startActiveObservation(
+      'chat',
+      async (trace) => {
+        trace.update({ input: turns[turns.length - 1].content, metadata: { turns: turns.length } });
+        await this.converse(
+          turns,
+          (event) => {
+            if (event.type === 'message') trace.update({ output: event.text });
+            if (event.type === 'error') trace.update({ level: 'ERROR', statusMessage: event.message });
+            emit(event);
+          },
+          signal,
+          today,
+        );
+      },
+      { asType: 'agent' },
+    );
+  }
+
+  private async converse(
+    turns: ChatTurn[],
+    emit: (event: ChatEvent) => void,
+    signal: AbortSignal,
+    today: string,
   ): Promise<void> {
     const messages: ModelMessage[] = [
       { role: 'system', content: systemPrompt(today) },
@@ -134,14 +171,30 @@ export class ChatService {
         type: 'error',
         message:
           error instanceof RateLimitedError
-            ? 'The assistant is at its usage limit. Wait a minute and try again.'
+            ? `The assistant is at its usage limit. Try again in ${error.minutes === 1 ? 'a minute' : `${error.minutes} minutes`}.`
             : 'The assistant is unavailable right now. You can still use the form.',
       });
     }
   }
 
+  private runTool(call: ToolCall, context: ToolContext) {
+    return startActiveObservation(
+      call.function.name,
+      async (span) => {
+        span.update({ input: call.function.arguments });
+        const outcome = await this.callTool(call, context);
+        span.update({
+          output: outcome.result,
+          ...(outcome.result.startsWith('Error:') ? { level: 'ERROR' as const } : {}),
+        });
+        return outcome;
+      },
+      { asType: 'tool' },
+    );
+  }
+
   /** A failed tool is reported to the model, which can fix its call or tell the traveler. */
-  private async runTool(call: ToolCall, context: ToolContext) {
+  private async callTool(call: ToolCall, context: ToolContext) {
     try {
       const args: unknown = JSON.parse(call.function.arguments || '{}');
       if (typeof args !== 'object' || args === null) throw new ToolInputError('Arguments must be an object.');
