@@ -30,7 +30,8 @@
 - **"Anywhere in <country>"** compares up to six cities, the most populous among the international
   airports Google lists for that country, so a big one can be missing (China may not include Beijing).
 - **Chat.** "Cheapest" means cheapest among what was searched: 14 cities on one mid-month date plus
-  three more dates for the best three, flights only (a cheap flight can lead to an expensive city).
+  three more dates for the best three. Hotels are only searched for the four cheapest flights, so a
+  city with a dear flight and cheap hotels can be missed. Only fixed-date Argentine holidays are known.
   A comparison takes about a minute, and Groq's rate limits can cut a long conversation short. The
   conversation is lost on reload.
 - **Far-off dates:** many months ahead Google Flights often has no fares from smaller airports, so

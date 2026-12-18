@@ -9,8 +9,10 @@
 - **Chat** (optional, needs a Groq key): "the cheapest city in Europe in March, from Buenos Aires".
   The assistant asks what is missing and searches flights: one destination on exact dates, or a
   comparison of 14 European cities (or any list of up to 15), trying more dates for the three
-  cheapest. Results are tables built by code, and **Plan this trip** carries one into the form to add
-  the hotel and the days. The chat does not search hotels or plan days yet.
+  cheapest. It proposes rather than interrogates: what you leave out (origin, travelers, length) is
+  assumed and said. With a budget, the cities with the cheapest flights also get a hotel and are
+  ordered by the total. Results are tables built by code, and **Plan this trip** carries one into the
+  form to plan the days, which the chat does not do yet.
 - **Pick what you need**: the full trip (flight, stay and the days), **only flights** or
   **only stays**. Flights-only needs no hotel searches and stays-only needs no origin; the
   days are planned only for the full trip. The budget is checked against what you asked for.
