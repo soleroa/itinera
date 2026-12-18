@@ -116,13 +116,13 @@ function Results({ card, onPlan }: { card: ChatCard; onPlan: (trip: ParsedTrip) 
       departure,
       returnDate,
       travelers: card.travelers,
-      maxBudgetUsd: null,
+      maxBudgetUsd: card.kind === 'comparison' ? (card.maxBudget ?? null) : null,
       note: null,
     });
   const travelers = plural(card.travelers, 'traveler');
   const title =
     card.kind === 'comparison'
-      ? `From ${card.origin} · ${plural(card.nights, 'night')} · ${travelers}`
+      ? `From ${card.origin} · ${plural(card.nights, 'night')} · ${travelers}${card.maxBudget ? ` · budget ${formatUsd(card.maxBudget)}` : ''}`
       : `${card.origin} → ${card.destination} · ${formatDateRange(card.departure, card.returnDate)} · ${travelers}`;
   const rows =
     card.kind === 'comparison'
@@ -136,7 +136,11 @@ function Results({ card, onPlan }: { card: ChatCard; onPlan: (trip: ParsedTrip) 
           price: f.totalPrice,
           stops: f.stops,
           link: f.link,
+          stay: undefined,
+          total: undefined,
         }));
+  const budget = card.kind === 'comparison' ? card.maxBudget : undefined;
+  const withStays = rows.some((r) => r.stay);
 
   return (
     <div className="border border-ink bg-card">
@@ -149,8 +153,25 @@ function Results({ card, onPlan }: { card: ChatCard; onPlan: (trip: ParsedTrip) 
               <p className="font-mono text-xs text-ink-2">
                 {[row.detail, stopsLabel(row.stops)].filter(Boolean).join(' · ')}
               </p>
+              {row.stay && (
+                <p className="font-mono text-xs text-ink-2">
+                  Flights {formatUsd(row.price)} +{' '}
+                  <a href={row.stay.link} target="_blank" rel="noreferrer" className="underline">
+                    {row.stay.name}
+                  </a>{' '}
+                  {formatUsd(row.stay.price)}
+                  {row.stay.rating ? ` · ★ ${row.stay.rating}` : ''}
+                </p>
+              )}
             </div>
-            <span className="font-mono text-lg font-semibold">{formatUsd(row.price)}</span>
+            <span className="text-right font-mono">
+              <span className="block text-lg font-semibold">{formatUsd(row.total ?? row.price)}</span>
+              {budget !== undefined && row.total !== undefined && (
+                <span className={`block text-xs ${row.total <= budget ? 'text-ok' : 'text-accent'}`}>
+                  {row.total <= budget ? 'Within budget' : `${formatUsd(row.total - budget)} over`}
+                </span>
+              )}
+            </span>
             <a href={row.link} target="_blank" rel="noreferrer" className="text-sm underline">
               Flights
             </a>
@@ -161,7 +182,9 @@ function Results({ card, onPlan }: { card: ChatCard; onPlan: (trip: ParsedTrip) 
         ))}
       </ul>
       <p className="border-t border-line px-4 py-2 text-xs text-ink-3">
-        Round-trip flights in USD for everyone, no hotel.
+        {withStays
+          ? 'Round-trip flights plus one hotel, in USD for everyone. The hotel is the cheapest rated 4+ found.'
+          : 'Round-trip flights in USD for everyone, no hotel.'}
         {card.kind === 'comparison' && ' Only the cities and dates searched were compared.'}
         {card.kind === 'comparison' && card.failed.length > 0 && ` Could not search: ${card.failed.join(', ')}.`}
       </p>

@@ -178,6 +178,9 @@ export interface ComparisonRow {
   airline: string;
   stops: number;
   link: string;
+  /** Only when stays were searched: the one picked, and flight + stay. */
+  stay?: { name: string; rating?: number; price: number; link: string };
+  total?: number;
 }
 
 /** Search results shown in the chat, built by the server's code (never written by the model). */
@@ -191,7 +194,16 @@ export type ChatCard =
       travelers: number;
       flights: Flight[];
     }
-  | { kind: 'comparison'; origin: string; nights: number; travelers: number; rows: ComparisonRow[]; failed: string[] };
+  | {
+      kind: 'comparison';
+      origin: string;
+      nights: number;
+      travelers: number;
+      /** Total for everyone, in USD. */
+      maxBudget?: number;
+      rows: ComparisonRow[];
+      failed: string[];
+    };
 
 export type ChatEvent =
   | { type: 'status'; text: string }
