@@ -30,8 +30,9 @@ several cities, dates, travelers and a budget, and it returns:
 
 **Design rule: anything verifiable is computed by code, never by a language model.** Prices, sums,
 the budget filter, the grouping of places into days and their order are deterministic. The only model
-call is optional: it reads a sentence like "a week in Italy in May for two" into form fields, which
-you review before anything is searched. (The project began as a ReAct agent on a small local model;
+calls are optional: one reads a sentence like "a week in Italy in May for two" into form fields, which
+you review before anything is searched; in the chat, a model only picks which search to run, and the
+prices on screen come straight from the search. (The project began as a ReAct agent on a small local model;
 it invented prices and namesake places, so it was removed.)
 
 More in [docs/features.md](docs/features.md).
@@ -60,7 +61,7 @@ npm run dev
 
 Open http://localhost:5173. Optional extras: `docker compose up -d` starts a local PostgreSQL for
 saved trips and share links (set `DATABASE_URL`), and `ANTHROPIC_API_KEY` turns on "describe your
-trip in words". All settings are in [docs/configuration.md](docs/configuration.md).
+trip in words", and `GROQ_API_KEY` the chat. All settings are in [docs/configuration.md](docs/configuration.md).
 
 The tests need no keys, no network and no database:
 

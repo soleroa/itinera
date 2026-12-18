@@ -8,6 +8,7 @@ Backend variables (`backend/.env`):
 | `GOOGLE_MAPS_API_KEY` | For itineraries | — | Google Places + Routes |
 | `DATABASE_URL` | No | — | PostgreSQL connection string; enables saving trips on the server and share links |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | No | — / `claude-opus-5-5` | Enables "describe your trip in words" (`POST /trips/parse`); any Claude model works, a smaller one is cheaper. Hidden without a key |
+| `GROQ_API_KEY` / `GROQ_MODEL` | No | — / `openai/gpt-oss-120b` | Enables the chat (`POST /trips/chat`); the model must support tool use |
 | `POSTHOG_KEY` / `POSTHOG_HOST` | No | — / `https://us.i.posthog.com` | Server analytics; off without a key |
 | `PORT` | No | `3001` | Server port |
 | `SERPAPI_BASE_URL` | No | `https://serpapi.com/search.json` | SerpApi endpoint |
