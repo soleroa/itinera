@@ -80,6 +80,7 @@ const REFINE_CITIES = 3;
 const SHOWN_FLIGHTS = 5;
 const DEFAULT_NIGHTS = 7;
 const SAID_A_HOLIDAY = /feriado|finde|fin de semana|holiday|weekend|navidad|año nuevo|\b\d{1,2} de [a-z]+/i;
+const SAID_SOUTH_AMERICA = /sud ?am|south am|am[eé]rica|bra[sz]il|chile|uruguay/i;
 const SAID_A_LENGTH = /noche|d[ií]as?\b|semana|finde|fin de|night|days?\b|week/i;
 /** Cities that also get a hotel search (each one spends SerpApi quota). */
 const STAY_CITIES = 4;
@@ -390,6 +391,7 @@ function candidates(args: Record<string, unknown>, origin: string, month: number
     if (kind && (region === 'argentina' || region === 'short_haul')) region = undefined;
     else if (region === 'argentina') region = 'short_haul';
   }
+  if (kind && region === 'south_america' && !SAID_SOUTH_AMERICA.test(said)) region = undefined;
   if (!region && !kind) throw new ToolInputError(`Give destinations, a kind, or a region: ${REGIONS.join(', ')}.`);
   const found = destinationsFor(region, kind, month).filter((d) => d.city.toLowerCase() !== origin.toLowerCase());
   if (found.length === 0) {
