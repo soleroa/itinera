@@ -12,7 +12,7 @@ y npm 10.9.8. Los mismos pasos en local, desde la raíz:
 ```
 
 Las actions van fijadas por hash de commit y el workflow tiene permisos de solo lectura.
-Todavía no hay despliegue (CD) configurado.
+El proyecto no se despliega: no hay CD.
 
 ## Flujo de trabajo
 
