@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { startApp } from '../e2e/harness';
 import { ChatEvent, ChatService } from './chat.service';
 import { ChatTools } from './chat.tools';
+import { holidayTrip, upcomingHolidays } from './holidays';
 import type { ChatModel, ModelMessage, ModelReply } from './groq.client';
 
 const flight = (totalPrice: number) => ({
@@ -35,7 +36,11 @@ function scripted(replies: ModelReply[]) {
 
 type Input = { destination: string; departureDate: string; returnDate?: string };
 
-async function run(replies: ModelReply[], execute: (input: Input) => Promise<unknown>) {
+async function run(
+  replies: ModelReply[],
+  execute: (input: Input) => Promise<unknown>,
+  hotels: (input: { city: string }) => Promise<unknown> = async () => ({ accommodations: [] }),
+) {
   const { model, seen } = scripted(replies);
   const searches: Input[] = [];
   const tools = new ChatTools({
@@ -43,7 +48,7 @@ async function run(replies: ModelReply[], execute: (input: Input) => Promise<unk
       searches.push(input);
       return execute(input);
     },
-  } as never);
+  } as never, { execute: hotels } as never);
   const events: ChatEvent[] = [];
   await new ChatService(model, tools).reply(
     [{ role: 'user', content: 'cheapest in Europe in March' }],
@@ -67,7 +72,8 @@ describe('chat', () => {
       return { flights: [flight(cheaper ? 800 : base)] };
     });
 
-    assert.equal(searches.length, 14 + 3 * 3);
+    // Barcelona fails twice: one search and its retry.
+    assert.equal(searches.length, 14 + 1 + 3 * 3);
     const card = events.find((e) => e.type === 'card');
     assert.ok(card?.type === 'card' && card.card.kind === 'comparison');
     assert.deepEqual(
@@ -80,6 +86,30 @@ describe('chat', () => {
     assert.deepEqual(card.card.failed, ['Barcelona']);
     const last = events[events.length - 1];
     assert.ok(last?.type === 'message' && last.text === 'Lisbon.' && last.memo?.includes('Madrid'));
+  });
+
+  it('adds a hotel to the cheapest flights and orders by the total', async () => {
+    const stay = (name: string, totalPrice: number, rating: number) => ({ name, totalPrice, rating, currency: 'USD', link: 'x' });
+    const flights: Record<string, number> = { BRC: 200, MDZ: 220, SLA: 240, IGR: 260 };
+    const cities: string[] = [];
+    const { events } = await run(
+      [call('compare_destinations', { origin: 'Buenos Aires', travelers: 2, nights: 3, region: 'argentina', departure: '2027-07-08', max_budget_usd: 1500 }), say('Mendoza.')],
+      async (input) => ({ flights: [flight(flights[input.destination] ?? 900)] }),
+      async ({ city }) => {
+        cities.push(city);
+        const price = city === 'Mendoza, Argentina' ? 100 : 500;
+        return { accommodations: [stay('Dump', 50, 2.1), stay('Nice', price, 4.3)] };
+      },
+    );
+
+    assert.deepEqual(cities, ['Bariloche, Argentina', 'Mendoza, Argentina', 'Salta, Argentina', 'Puerto Iguazú, Argentina']);
+    const card = events.find((e) => e.type === 'card');
+    assert.ok(card?.type === 'card' && card.card.kind === 'comparison');
+    assert.equal(card.card.maxBudget, 1500);
+    assert.deepEqual(
+      card.card.rows[0],
+      { ...card.card.rows[0], city: 'Mendoza', price: 220, total: 320, stay: { name: 'Nice', rating: 4.3, price: 100, link: 'x' } },
+    );
   });
 
   it('gives a bad tool call back to the model instead of searching', async () => {
@@ -117,6 +147,25 @@ describe('chat', () => {
     } finally {
       await app.close();
     }
+  });
+
+  it('knows the weekday of the next holidays', () => {
+    assert.ok(upcomingHolidays('2026-12-18').includes('2027-07-09 Friday (Independencia)'));
+  });
+
+  it('puts the long weekend around a holiday, whatever its weekday', () => {
+    assert.deepEqual(holidayTrip('2027-07-09'), { departure: '2027-07-08', returnDate: '2027-07-11' }); // Friday
+    assert.deepEqual(holidayTrip('2027-05-24'), { departure: '2027-05-21', returnDate: '2027-05-24' }); // Monday
+    assert.deepEqual(holidayTrip('2027-05-25'), { departure: '2027-05-21', returnDate: '2027-05-25' }); // Tuesday
+  });
+
+  it('takes the dates of a holiday trip from code, not from the model', async () => {
+    const { searches } = await run(
+      [call('compare_destinations', { origin: 'Buenos Aires', travelers: 2, region: 'short_haul', holiday: '2027-07-09', departure: '2027-07-15', nights: 7 }), say('ok')],
+      async () => ({ flights: [flight(100)] }),
+    );
+    assert.equal(searches.length, 13);
+    assert.ok(searches.every((s) => s.departureDate === '2027-07-08' && s.returnDate === '2027-07-11'));
   });
 
   it('is off without a model', async () => {

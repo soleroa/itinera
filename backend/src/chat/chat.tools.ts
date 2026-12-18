@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { cleanText } from '../common/validation';
+import { Accommodation, AccommodationTool } from '../tools/accommodation.tool';
 import { Flight, FlightsTool } from '../tools/flights.tool';
-import { REGIONS } from './destinations';
+import { Destination, REGIONS } from './destinations';
+import { holidayTrip } from './holidays';
 import type { ToolDefinition } from './groq.client';
 
 /** One city of a comparison: its cheapest round trip among the dates tried. */
@@ -13,6 +15,9 @@ export interface ComparisonRow {
   airline: string;
   stops: number;
   link: string;
+  /** Only when stays were searched: the one picked, and flight + stay. */
+  stay?: { name: string; rating?: number; price: number; link: string };
+  total?: number;
 }
 
 /**
@@ -34,6 +39,8 @@ export type ChatCard =
       origin: string;
       nights: number;
       travelers: number;
+      /** Total for everyone, in USD. */
+      maxBudget?: number;
       rows: ComparisonRow[];
       /** Cities whose search failed, so the traveler knows they were not compared. */
       failed: string[];
@@ -65,6 +72,9 @@ const SWEEP_DAY = 15;
 const REFINE_DAYS = [4, 10, 23];
 const REFINE_CITIES = 3;
 const SHOWN_FLIGHTS = 5;
+/** Cities that also get a hotel search (each one spends SerpApi quota). */
+const STAY_CITIES = 4;
+const GOOD_RATING = 4;
 
 const common = {
   origin: { type: 'string', description: 'City the traveler flies from, in English.' },
@@ -94,7 +104,7 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
     function: {
       name: 'compare_destinations',
       description:
-        'Finds the cheapest round trip among several cities. Give region or destinations, and month or departure. Takes about a minute.',
+        'Finds the cheapest round trip among several cities, optionally adding a hotel to the cheapest ones. Give region or destinations, and month or departure. Takes about a minute.',
       parameters: {
         type: 'object',
         properties: {
@@ -107,9 +117,15 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
           },
           month: { type: 'string', description: 'YYYY-MM, when the dates are flexible.' },
           departure: { type: 'string', description: 'YYYY-MM-DD, when the date is fixed.' },
+          holiday: {
+            type: 'string',
+            description: 'YYYY-MM-DD of a holiday the trip must include. The dates are then chosen for you: omit month, departure and nights.',
+          },
           nights: { type: 'integer', minimum: 1, maximum: 30 },
+          include_stays: { type: 'boolean', description: 'Also price a hotel for the cities with the cheapest flights.' },
+          max_budget_usd: { type: 'number', description: 'Total budget for everyone. Implies include_stays.' },
         },
-        required: ['origin', 'travelers', 'nights'],
+        required: ['origin', 'travelers'],
       },
     },
   },
@@ -120,7 +136,10 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
 export class ChatTools {
   private readonly logger = new Logger(ChatTools.name);
 
-  constructor(private readonly flights: FlightsTool) {}
+  constructor(
+    private readonly flights: FlightsTool,
+    private readonly accommodation: AccommodationTool,
+  ) {}
 
   run(name: string, args: Record<string, unknown>, context: ToolContext): Promise<ToolOutcome> {
     if (name === 'search_flights') return this.searchFlights(args, context);
@@ -161,22 +180,32 @@ export class ChatTools {
   private async compare(args: Record<string, unknown>, context: ToolContext): Promise<ToolOutcome> {
     const origin = text(args.origin, 'origin');
     const travelers = whole(args.travelers, 'travelers', 9);
-    const nights = whole(args.nights, 'nights', 30);
-    const cities = candidates(args);
-    const { sweep, refine } = departureDates(args, context.today);
+    const holiday = args.holiday ? futureDate(args.holiday, 'holiday', context.today) : undefined;
+    const around = holiday ? holidayTrip(holiday) : undefined;
+    const nights = around
+      ? Math.round((Date.parse(around.returnDate) - Date.parse(around.departure)) / 86_400_000)
+      : whole(args.nights, 'nights', 30);
+    const cities = candidates(args, origin);
+    const maxBudget = args.max_budget_usd == null ? undefined : Number(args.max_budget_usd);
+    if (maxBudget !== undefined && !(maxBudget > 0)) throw new ToolInputError('max_budget_usd must be a positive number.');
+    const wantStays = args.include_stays === true || maxBudget !== undefined;
+    const { sweep, refine } = departureDates(around ? { departure: around.departure } : args, context.today);
 
     const best = new Map<string, ComparisonRow>();
     const failed = new Set<string>();
-    const price = async (city: { city: string; airports: string }, departure: string, label: string) => {
+    const price = async (city: Destination, departure: string, label: string) => {
       if (context.signal.aborted || context.budget.searches <= 0) return;
       context.progress(label);
       spend(context);
       const returnDate = addDays(departure, nights);
       try {
-        const [cheapest] = await this.search(origin, city.airports, departure, returnDate, travelers);
+        // Google Flights now and then serves a page with no data: one more try usually gets it.
+        const attempt = () => this.search(origin, city.airports, departure, returnDate, travelers);
+        const [cheapest] = await attempt().catch(attempt);
         if (!cheapest) return;
         const known = best.get(city.city);
         if (known && known.price <= cheapest.totalPrice) return;
+        failed.delete(city.city);
         best.set(city.city, {
           city: city.city,
           price: cheapest.totalPrice,
@@ -203,7 +232,13 @@ export class ChatTools {
       }
     }
 
-    const rows = [...best.values()].sort((a, b) => a.price - b.price);
+    let rows = [...best.values()].sort((a, b) => a.price - b.price);
+    if (wantStays && rows.length > 0) {
+      rows = await this.addStays(rows.slice(0, STAY_CITIES), cities, travelers, context);
+      if (rows.length === 0) {
+        return { result: 'Flights were found, but no hotel prices. Tell the traveler to try again later.' };
+      }
+    }
     const uncompared = [...failed].filter((city) => !best.has(city));
     if (rows.length === 0) {
       return { result: `No priced flights found to any of: ${cities.map((c) => c.city).join(', ')}.` };
@@ -212,12 +247,50 @@ export class ChatTools {
       result: JSON.stringify({
         travelers,
         nights,
-        cheapestFirstUsdAllTravelers: rows.slice(0, 6).map((r) => ({ city: r.city, price: r.price, departure: r.departure })),
+        maxBudget,
+        cheapestFirstUsdAllTravelers: rows.slice(0, 6).map((r) => ({
+          city: r.city,
+          flights: r.price,
+          departure: r.departure,
+          ...(r.stay ? { hotel: r.stay.price, total: r.total } : {}),
+        })),
         datesTried: refine.length ? `${sweep} for all, plus ${refine.join(', ')} for the 3 cheapest` : sweep,
         notCompared: uncompared,
       }),
-      card: { kind: 'comparison', origin, nights, travelers, rows, failed: uncompared },
+      card: { kind: 'comparison', origin, nights, travelers, maxBudget, rows, failed: uncompared },
     };
+  }
+
+  /** A hotel for each city's dates; returns the rows that got one, cheapest total first. */
+  private async addStays(
+    rows: ComparisonRow[],
+    cities: Destination[],
+    travelers: number,
+    context: ToolContext,
+  ): Promise<ComparisonRow[]> {
+    context.progress(`Looking for hotels in ${rows.map((r) => r.city).join(', ')}…`);
+    const priced = await Promise.all(
+      rows.map(async (row): Promise<ComparisonRow | null> => {
+        const city = cities.find((c) => c.city === row.city)!;
+        try {
+          const { accommodations } = await this.accommodation.execute({
+            city: city.stayCity ?? city.city,
+            checkIn: row.departure,
+            checkOut: row.returnDate,
+            guests: travelers,
+            maxResults: 30,
+          });
+          const stay = pickStay(accommodations);
+          if (!stay) return null;
+          const { name, rating, totalPrice, link } = stay;
+          return { ...row, stay: { name, rating, price: totalPrice, link }, total: row.price + totalPrice };
+        } catch (error) {
+          this.logger.warn(`Hotels in ${row.city}: ${error instanceof Error ? error.message : error}`);
+          return null;
+        }
+      }),
+    );
+    return priced.filter((r): r is ComparisonRow => r !== null).sort((a, b) => a.total! - b.total!);
   }
 
   /** USD flights only, cheapest first. */
@@ -238,6 +311,12 @@ export class ChatTools {
     });
     return flights.filter((f) => f.currency === 'USD').sort((a, b) => a.totalPrice - b.totalPrice);
   }
+}
+
+/** The cheapest well-rated stay (the list comes cheapest first), or the cheapest there is. */
+function pickStay(stays: Accommodation[]): Accommodation | undefined {
+  const usd = stays.filter((s) => s.currency === 'USD').sort((a, b) => a.totalPrice - b.totalPrice);
+  return usd.find((s) => (s.rating ?? 0) >= GOOD_RATING) ?? usd[0];
 }
 
 function spend(context: ToolContext): void {
@@ -267,14 +346,14 @@ function futureDate(value: unknown, field: string, today: string): string {
   return value;
 }
 
-function candidates(args: Record<string, unknown>): Array<{ city: string; airports: string }> {
+function candidates(args: Record<string, unknown>, origin: string): Destination[] {
   const listed = Array.isArray(args.destinations)
     ? [...new Set(args.destinations.map(cleanText).filter((c): c is string => !!c))]
     : [];
   if (listed.length > 0) return listed.slice(0, MAX_CITIES).map((city) => ({ city, airports: city }));
   const region = typeof args.region === 'string' ? REGIONS[args.region] : undefined;
   if (!region) throw new ToolInputError(`Give destinations, or a region: ${Object.keys(REGIONS).join(', ')}.`);
-  return region;
+  return region.filter((d) => d.city.toLowerCase() !== origin.toLowerCase());
 }
 
 /** A fixed date is used as is; for a month, one day for every city and more for the cheapest. */
