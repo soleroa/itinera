@@ -14,6 +14,10 @@ import { GoogleMapsClient } from '../itinerary/google-maps.client';
 import { ItineraryController } from '../itinerary/itinerary.controller';
 import { ItineraryService } from '../itinerary/itinerary.service';
 import { PlaceSuggesterService } from '../itinerary/place-suggester.service';
+import { ChatController } from '../chat/chat.controller';
+import { ChatService } from '../chat/chat.service';
+import { ChatTools } from '../chat/chat.tools';
+import { CHAT_MODEL, ChatModel } from '../chat/groq.client';
 import { PlannerController } from '../planner/planner.controller';
 import { TripPlannerService } from '../planner/trip-planner.service';
 import { SavedTripsController } from '../saved-trips/saved-trips.controller';
@@ -51,6 +55,8 @@ export interface Fakes {
   store: MemoryStore;
   /** The model behind `POST /trips/parse`; null means it is not configured. */
   parser: TripParserClient | null;
+  /** The model behind `POST /trips/chat`; null means it is not configured. */
+  chat: ChatModel | null;
   /** Every captured analytics event. */
   events: Array<{ event: string; properties?: Record<string, unknown> }>;
 }
@@ -80,13 +86,14 @@ export async function startApp(
     maps: {},
     store: new MemoryStore(),
     parser: null,
+    chat: null,
     events,
     ...overrides,
   };
 
   @Module({
     imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit }])],
-    controllers: [PlannerController, ItineraryController, SavedTripsController, TripParserController],
+    controllers: [PlannerController, ItineraryController, SavedTripsController, TripParserController, ChatController],
     providers: [
       TripPlannerService,
       ItineraryService,
@@ -94,6 +101,9 @@ export async function startApp(
       AirportResolver,
       SavedTripsService,
       TripParserService,
+      ChatService,
+      ChatTools,
+      { provide: CHAT_MODEL, useValue: fakes.chat },
       { provide: TRIP_PARSER_CLIENT, useValue: fakes.parser },
       { provide: FlightsTool, useValue: fakes.flights },
       { provide: AccommodationTool, useValue: fakes.accommodation },

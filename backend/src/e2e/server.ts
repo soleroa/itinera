@@ -66,6 +66,25 @@ const isoIn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOSt
 
 startApp(
   {
+    // Stands in for Groq: compares Europe on the first message, then says so.
+    chat: {
+      complete: async (messages) =>
+        messages[messages.length - 1].role === 'tool'
+          ? { content: 'These are the cheapest of the cities I searched. Want to plan one?', toolCalls: [] }
+          : {
+              content: null,
+              toolCalls: [
+                {
+                  id: 'compare',
+                  type: 'function' as const,
+                  function: {
+                    name: 'compare_destinations',
+                    arguments: JSON.stringify({ origin: 'Buenos Aires', travelers: 1, nights: 10, region: 'europe', departure: isoIn(60) }),
+                  },
+                },
+              ],
+            },
+    },
     // Stands in for the model that reads "a week in Italy for two" (no key, no network): any
     // sentence that mentions the weather is "not a trip", anything else is the same Italian trip.
     parser: {

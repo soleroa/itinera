@@ -5,7 +5,7 @@ import { RunningApp, startApp } from './e2e/harness';
 
 describe('missingConfig', () => {
   it('lists everything an empty environment lacks', () => {
-    assert.equal(missingConfig({}).length, 5);
+    assert.equal(missingConfig({}).length, 6);
   });
 
   it('says nothing when everything is set', () => {
@@ -14,6 +14,7 @@ describe('missingConfig', () => {
       GOOGLE_MAPS_API_KEY: 'k',
       DATABASE_URL: 'postgres://x',
       ANTHROPIC_API_KEY: 'k',
+      GROQ_API_KEY: 'k',
       CORS_ORIGIN: 'https://itinera.example.com',
     };
     assert.deepEqual(missingConfig(env), []);

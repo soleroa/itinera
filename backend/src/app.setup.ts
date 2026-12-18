@@ -28,6 +28,7 @@ export function missingConfig(env: NodeJS.ProcessEnv = process.env): string[] {
   if (!env.ANTHROPIC_API_KEY && !env.ANTHROPIC_AUTH_TOKEN) {
     missing.push('ANTHROPIC_API_KEY is not set: describing a trip in words is off.');
   }
+  if (!env.GROQ_API_KEY) missing.push('GROQ_API_KEY is not set: the chat is off.');
   if (!env.CORS_ORIGIN) missing.push('CORS_ORIGIN is not set: any website may call this API.');
   return missing;
 }
