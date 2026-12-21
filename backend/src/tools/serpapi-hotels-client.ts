@@ -16,7 +16,7 @@ export interface SerpApiProperty {
   total_rate?: SerpApiPrice;
 }
 
-interface SerpApiHotelsResponse {
+interface SerpApiHotelsResponse extends Partial<SerpApiProperty> {
   error?: string;
   properties?: SerpApiProperty[];
 }
@@ -71,6 +71,8 @@ export class SerpApiHotelsClient {
         `SerpApi responded ${response.status}: ${data.error ?? 'unknown error'}`,
       );
     }
+    // A search that names one property gets that property on its own, not a list.
+    if (!data.properties && data.name && data.rate_per_night) return [data as SerpApiProperty];
     return data.properties ?? [];
   }
 }
