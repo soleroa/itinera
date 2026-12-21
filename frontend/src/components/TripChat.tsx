@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { formatDateRange, formatUsd, nightsBetween, plural } from '../lib/format';
 import type { Chat } from '../lib/use-chat';
-import type { ChatCard, ParsedTrip } from '../types';
+import type { ChatCard, ParsedTrip, Stay } from '../types';
 
 const EXAMPLES = [
   'The cheapest city in Europe in March, from Buenos Aires, 10 nights, just me',
@@ -55,7 +55,13 @@ export function TripChat({ chat, onPlan }: { chat: Chat; onPlan: (trip: ParsedTr
 
       <div className="flex flex-col gap-4" role="log">
         {chat.entries.map((entry, i) => {
-          if (entry.kind === 'card') return <Results key={i} card={entry.card} onPlan={onPlan} />;
+          if (entry.kind === 'card') {
+            return entry.card.kind === 'stays' ? (
+              <Stays key={i} card={entry.card} />
+            ) : (
+              <Results key={i} card={entry.card} onPlan={onPlan} />
+            );
+          }
           if (entry.kind === 'user') {
             return (
               <p key={i} className="max-w-[85%] self-end whitespace-pre-wrap bg-ink px-4 py-2.5 text-paper">
@@ -108,7 +114,7 @@ export function TripChat({ chat, onPlan }: { chat: Chat; onPlan: (trip: ParsedTr
 }
 
 /** A search result: prices straight from the search, with a way to carry one into the planner. */
-function Results({ card, onPlan }: { card: ChatCard; onPlan: (trip: ParsedTrip) => void }) {
+function Results({ card, onPlan }: { card: Exclude<ChatCard, { kind: 'stays' }>; onPlan: (trip: ParsedTrip) => void }) {
   const plan = ({ place, departure, returnDate }: Pick) =>
     onPlan({
       scope: 'full',
@@ -188,6 +194,45 @@ function Results({ card, onPlan }: { card: ChatCard; onPlan: (trip: ParsedTrip) 
           : 'Round-trip flights in USD for everyone, no hotel.'}
         {card.kind === 'comparison' && ' Only the cities and dates searched were compared.'}
         {card.kind === 'comparison' && card.failed.length > 0 && ` Could not search: ${card.failed.join(', ')}.`}
+      </p>
+    </div>
+  );
+}
+
+/** Places to stay the traveler asked for: prices straight from the search, each with its listing. */
+function Stays({ card }: { card: Extract<ChatCard, { kind: 'stays' }> }) {
+  const nights = nightsBetween(card.checkIn, card.checkOut);
+  return (
+    <div className="border border-ink bg-card">
+      <p className="label border-b border-ink bg-paper-2 px-4 py-2 text-ink">
+        {card.query ? `${card.query} · ` : ''}
+        {card.place} · {formatDateRange(card.checkIn, card.checkOut)} · {plural(nights, 'night')} · {plural(card.travelers, 'traveler')}
+      </p>
+      {card.query && !card.matched && (
+        <p className="border-b border-line px-4 py-2 text-sm text-accent">
+          No property is named “{card.query}” in these results. They are what the search returned for it, and the area is not checked.
+        </p>
+      )}
+      <ul>
+        {card.stays.map((stay: Stay, i) => (
+          <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-3 last:border-b-0">
+            <div className="min-w-40 flex-1">
+              <b className="font-display text-lg">{stay.name}</b>
+              <p className="font-mono text-xs text-ink-2">
+                {[stay.category, stay.rating ? `★ ${stay.rating}` : undefined, `${formatUsd(stay.pricePerNight)} a night`]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </div>
+            <span className="text-right font-mono text-lg font-semibold">{formatUsd(stay.totalPrice)}</span>
+            <a href={stay.link} target="_blank" rel="noreferrer" className="text-sm underline">
+              View
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p className="border-t border-line px-4 py-2 text-xs text-ink-3">
+        Total for the whole stay, in USD. Itinera does not book: the link opens the listing.
       </p>
     </div>
   );

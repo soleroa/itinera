@@ -67,4 +67,38 @@ describe('TripChat', () => {
       { role: 'user', content: 'and Porto?' },
     ]);
   });
+
+  it('shows the stays asked for, and says when only the closest results were found', async () => {
+    const card = (matched: boolean) => ({
+      type: 'card',
+      card: {
+        kind: 'stays',
+        place: 'Lisbon, Portugal',
+        checkIn: '2027-03-10',
+        checkOut: '2027-03-14',
+        travelers: 2,
+        query: 'Hotel Avenida Palace',
+        matched,
+        stays: [{ name: 'Avenida Palace Hotel', type: 'hotel', rating: 4.4, totalPrice: 700, pricePerNight: 175, link: 'https://hotel.example' }],
+      },
+    });
+    for (const matched of [true, false]) {
+      const events = [card(matched), { type: 'message', text: 'Listo.' }];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: string, init?: RequestInit) =>
+          init?.method === 'POST' ? new Response(events.map((e) => JSON.stringify(e)).join('\n') + '\n') : Response.json({ enabled: true }),
+        ),
+      );
+      const user = userEvent.setup();
+      const { unmount } = render(<Harness onPlan={vi.fn()} />);
+      await user.type(screen.getByLabelText('Your message'), 'quiero el Avenida Palace{Enter}');
+
+      expect(await screen.findByText('Avenida Palace Hotel')).toBeTruthy();
+      expect(screen.getByText('$700')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'View' }).getAttribute('href')).toBe('https://hotel.example');
+      expect(screen.queryByText(/No property is named/) !== null).toBe(!matched);
+      unmount();
+    }
+  });
 });

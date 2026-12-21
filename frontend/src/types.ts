@@ -206,7 +206,30 @@ export type ChatCard =
       maxBudget?: number;
       rows: ComparisonRow[];
       failed: string[];
+    }
+  | {
+      kind: 'stays';
+      place: string;
+      checkIn: string;
+      checkOut: string;
+      travelers: number;
+      /** What the traveler asked for, if anything. */
+      query?: string;
+      /** True when these properties carry the name asked for; false when they are only the closest results. */
+      matched: boolean;
+      stays: Stay[];
     };
+
+/** One hotel or rental from a search. */
+export interface Stay {
+  name: string;
+  type: 'hotel' | 'rental';
+  category?: string;
+  rating?: number;
+  totalPrice: number;
+  pricePerNight: number;
+  link: string;
+}
 
 export type ChatEvent =
   | { type: 'status'; text: string }
