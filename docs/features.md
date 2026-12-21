@@ -12,7 +12,10 @@
   cheapest. It proposes rather than interrogates: what you leave out (origin, travelers, length) is
   assumed and said. With a budget, the cities with the cheapest flights also get a hotel and are
   ordered by the total. Asking for a kind of trip (beach, snow, nature, city) compares
-  only places that are in season that month. Results are tables built by code, and **Plan this trip** carries one into the
+  only places that are in season that month. Asking for a stay that was not shown (a hotel by
+  name, a neighborhood, a hostel) searches it for the dates of the trip: if no property carries
+  the name, the chat says so and shows the closest results as such (at most 3 hotel searches per
+  message, since SerpApi is the scarcest quota). Results are tables built by code, and **Plan this trip** carries one into the
   form to plan the days, which the chat does not do yet.
 - **Pick what you need**: the full trip (flight, stay and the days), **only flights** or
   **only stays**. Flights-only needs no hotel searches and stays-only needs no origin; the
