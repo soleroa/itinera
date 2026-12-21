@@ -114,6 +114,70 @@ describe('chat', () => {
     );
   });
 
+  describe('search_stays', () => {
+    const property = (name: string, totalPrice: number) => ({ name, totalPrice, pricePerNight: totalPrice / 4, rating: 4.4, currency: 'USD', type: 'hotel', link: 'x' });
+    const ask = { city: 'Lisbon, Portugal', check_in: '2027-03-10', check_out: '2027-03-14', travelers: 2, query: 'Hotel Avenida Palace' };
+
+    it('shows the property asked for by name, ignoring accents and order, and searches with the name', async () => {
+      const searched: string[] = [];
+      const { events, searches } = await run(
+        [call('search_stays', ask), say('Ahí está.')],
+        async () => ({ flights: [] }),
+        async ({ city }) => {
+          searched.push(city);
+          return { accommodations: [property('Cheap Hostel', 100), property('Avenida Palace', 700), property('Hotel Avenída Palace Annex', 650)] };
+        },
+      );
+
+      assert.deepEqual(searched, ['Hotel Avenida Palace, Lisbon, Portugal']);
+      assert.equal(searches.length, 0);
+      const card = events.find((e) => e.type === 'card');
+      assert.ok(card?.type === 'card' && card.card.kind === 'stays');
+      assert.equal(card.card.matched, true);
+      assert.deepEqual(card.card.stays.map((s) => s.name), ['Avenida Palace', 'Hotel Avenída Palace Annex']);
+    });
+
+    it('says so when nothing carries the name, and shows the closest results as such', async () => {
+      const { events, seen } = await run(
+        [call('search_stays', ask), say('No lo encontré.')],
+        async () => ({ flights: [] }),
+        async () => ({ accommodations: [property('Other Inn', 300)] }),
+      );
+
+      const card = events.find((e) => e.type === 'card');
+      assert.ok(card?.type === 'card' && card.card.kind === 'stays');
+      assert.equal(card.card.matched, false);
+      assert.deepEqual(card.card.stays.map((s) => s.name), ['Other Inn']);
+      const told = seen[1][seen[1].length - 1];
+      assert.ok(told?.role === 'tool' && told.content.includes('"foundByName":false'));
+    });
+
+    it('reports no results and rejects bad dates or more than three hotel searches', async () => {
+      const none = await run([call('search_stays', { ...ask, query: undefined }), say('Nada.')], async () => ({ flights: [] }));
+      assert.equal(none.events.some((e) => e.type === 'card'), false);
+
+      const reversed = await run(
+        [call('search_stays', { ...ask, check_out: '2027-03-09' }), say('Fechas.')],
+        async () => ({ flights: [] }),
+      );
+      const bad = reversed.seen[1][reversed.seen[1].length - 1];
+      assert.ok(bad?.role === 'tool' && bad.content.startsWith('Error: check_out'));
+
+      let hotelSearches = 0;
+      const { seen } = await run(
+        [call('search_stays', ask), call('search_stays', ask), call('search_stays', ask), call('search_stays', ask), say('Listo.')],
+        async () => ({ flights: [] }),
+        async () => {
+          hotelSearches++;
+          return { accommodations: [property('Avenida Palace Hotel', 700)] };
+        },
+      );
+      assert.equal(hotelSearches, 3);
+      const last = seen[4][seen[4].length - 1];
+      assert.ok(last?.role === 'tool' && last.content.startsWith('Error: The hotel search limit'));
+    });
+  });
+
   it('gives a bad tool call back to the model instead of searching', async () => {
     const { events, searches, seen } = await run(
       [call('search_flights', { origin: 'Buenos Aires', destination: 'Rome' }), say('When do you want to go?')],

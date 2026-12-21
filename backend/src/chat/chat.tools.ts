@@ -48,6 +48,19 @@ export type ChatCard =
       rows: ComparisonRow[];
       /** Cities whose search failed, so the traveler knows they were not compared. */
       failed: string[];
+    }
+  | {
+      kind: 'stays';
+      /** The city with its country. */
+      place: string;
+      checkIn: string;
+      checkOut: string;
+      travelers: number;
+      /** What the traveler asked for ("Hotel Faena", "Palermo"), if anything. */
+      query?: string;
+      /** True when these are properties whose name matches the query; false when they are only the closest results. */
+      matched: boolean;
+      stays: Accommodation[];
     };
 
 export interface ToolContext {
@@ -57,8 +70,8 @@ export interface ToolContext {
   said: string;
   signal: AbortSignal;
   progress: (text: string) => void;
-  /** Flight searches this message may still spend; shared by every tool call in it. */
-  budget: { searches: number };
+  /** Flight and hotel searches this message may still spend; shared by every tool call in it. */
+  budget: { searches: number; stays: number };
 }
 
 export interface ToolOutcome {
@@ -85,6 +98,8 @@ const SAID_A_LENGTH = /noche|d[ií]as?\b|semana|finde|fin de|night|days?\b|week/
 /** Cities that also get a hotel search (each one spends SerpApi quota). */
 const STAY_CITIES = 4;
 const GOOD_RATING = 4;
+const SHOWN_STAYS = 5;
+const MAX_STAY_NIGHTS = 30;
 
 const common = {
   origin: { type: 'string', description: 'City the traveler flies from, in English.' },
@@ -144,6 +159,28 @@ export const TOOL_DEFINITIONS: ToolDefinition[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'search_stays',
+      description:
+        'Real hotel and rental prices in one city for exact dates. Use it when the traveler asks for a place to stay that was not shown: a hotel by name, a neighborhood or a kind of place.',
+      parameters: {
+        type: 'object',
+        properties: {
+          city: { type: 'string', description: 'City and country in English, e.g. "Lisbon, Portugal".' },
+          check_in: { type: 'string', description: 'YYYY-MM-DD' },
+          check_out: { type: 'string', description: 'YYYY-MM-DD' },
+          travelers: { type: 'integer', minimum: 1, maximum: 9 },
+          query: {
+            type: ['string', 'null'],
+            description: 'What the traveler asked for, as they said it: a hotel name, a neighborhood, "hostel", "apartment".',
+          },
+        },
+        required: ['city', 'check_in', 'check_out', 'travelers'],
+      },
+    },
+  },
 ];
 
 /** The searches the chat can run. */
@@ -159,6 +196,7 @@ export class ChatTools {
   run(name: string, args: Record<string, unknown>, context: ToolContext): Promise<ToolOutcome> {
     if (name === 'search_flights') return this.searchFlights(args, context);
     if (name === 'compare_destinations') return this.compare(args, context);
+    if (name === 'search_stays') return this.searchStays(args, context);
     throw new ToolInputError(`There is no tool called ${name}.`);
   }
 
@@ -194,6 +232,55 @@ export class ChatTools {
         travelers,
         flights,
       },
+    };
+  }
+
+  /**
+   * A place to stay the traveler asked for by name, neighborhood or kind, which the comparison did not
+   * show. The prices are the search's own; when nothing carries the name, the closest results are shown
+   * as such instead of pretending the property exists.
+   */
+  private async searchStays(args: Record<string, unknown>, context: ToolContext): Promise<ToolOutcome> {
+    const city = text(args.city, 'city');
+    const checkIn = futureDate(args.check_in, 'check_in', context.today);
+    const checkOut = futureDate(args.check_out, 'check_out', context.today);
+    const nights = Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86_400_000);
+    if (nights < 1 || nights > MAX_STAY_NIGHTS) {
+      throw new ToolInputError(`check_out must be 1 to ${MAX_STAY_NIGHTS} nights after check_in.`);
+    }
+    const travelers = whole(args.travelers, 'travelers', 9);
+    const query = cleanText(args.query) || undefined;
+    if (context.budget.stays <= 0) throw new ToolInputError('The hotel search limit for this message is used up.');
+    context.budget.stays--;
+
+    const place = findDestination(city)?.stayCity ?? city;
+    context.progress(`Looking for ${query ?? 'stays'} in ${place}…`);
+    const { accommodations } = await this.accommodation.execute({
+      city: query ? `${query}, ${place}` : place,
+      checkIn,
+      checkOut,
+      guests: travelers,
+      maxResults: 30,
+    });
+    const priced = accommodations.filter((s) => s.currency === 'USD');
+    const named = query ? priced.filter((s) => nameMatches(s.name, query)) : [];
+    const matched = named.length > 0;
+    const stays = (matched ? named : priced).slice(0, SHOWN_STAYS);
+    if (stays.length === 0) {
+      return { result: `No stays with prices found in ${place} for those dates${query ? ` and "${query}"` : ''}.` };
+    }
+    return {
+      result: JSON.stringify({
+        place,
+        checkIn,
+        checkOut,
+        nights,
+        travelers,
+        query,
+        ...(query ? { foundByName: matched } : {}),
+        staysUsdTotalForStay: stays.map((s) => ({ name: s.name, total: s.totalPrice, perNight: s.pricePerNight, rating: s.rating })),
+      }),
+      card: { kind: 'stays', place, checkIn, checkOut, travelers, ...(query ? { query } : {}), matched, stays },
     };
   }
 
@@ -281,6 +368,7 @@ export class ChatTools {
           city: r.city,
           flights: r.price,
           departure: r.departure,
+          returnDate: r.returnDate,
           ...(r.stay ? { hotel: r.stay.price, total: r.total } : {}),
         })),
         datesTried: refine.length ? `${sweep} for all, plus ${refine.join(', ')} for the 3 cheapest` : sweep,
@@ -346,6 +434,23 @@ export class ChatTools {
 function pickStay(stays: Accommodation[]): Accommodation | undefined {
   const usd = stays.filter((s) => s.currency === 'USD').sort((a, b) => a.totalPrice - b.totalPrice);
   return usd.find((s) => (s.rating ?? 0) >= GOOD_RATING) ?? usd[0];
+}
+
+/** Words that say what a property is, not which one: "Hotel Faena" is listed as "Faena Buenos Aires". */
+const GENERIC_WORDS = new Set(['hotel', 'hostel', 'the', 'el', 'la', 'los', 'las', 'de', 'del', 'resort', 'apartments', 'apartment', 'inn', 'suites']);
+
+/** Whether a property's name carries every distinctive word of what the traveler typed, ignoring accents and case. */
+function nameMatches(name: string, query: string): boolean {
+  const words = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter(Boolean);
+  const have = new Set(words(name));
+  const wanted = words(query).filter((word) => !GENERIC_WORDS.has(word));
+  return wanted.length > 0 && wanted.every((word) => have.has(word));
 }
 
 function spend(context: ToolContext): void {

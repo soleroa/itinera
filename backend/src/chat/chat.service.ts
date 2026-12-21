@@ -26,6 +26,8 @@ const MAX_MEMO = 1500;
 const MAX_TURNS = 10;
 const MAX_STEPS = 5;
 const MAX_SEARCHES = 30;
+/** Hotel searches are the scarcest quota. */
+const MAX_STAY_SEARCHES = 3;
 
 /** "January to December are in 2027", spelled out: the model has called next March "already past". */
 function nextMonths(today: string): string {
@@ -50,6 +52,8 @@ Propose, don't interrogate: search as soon as you reasonably can, filling gaps w
 With no hint of when, assume next month and say so. Do not search for greetings or things you cannot do.
 
 With a budget, or when the traveler cares about where to sleep, set include_stays and max_budget_usd (the total for everyone). If nothing fits the budget, say by how much and propose one concrete change: other dates, fewer nights or another region.
+
+When the traveler asks for somewhere to stay that you did not show (a hotel by name, a neighborhood, a hostel, an apartment), call search_stays with the city and dates of the trip they are looking at, and their words as query. If you do not know the dates, ask. Say whether a property with that name was found: if foundByName is false, say so and offer the closest ones, never present them as the one asked for. For a neighborhood or a kind of place foundByName is false by nature: the results are what the search returned, and you cannot confirm they are in that neighborhood, so say that instead of claiming it. Do not list them again: the traveler sees them. If the search returns no stays at all, say you found nothing and suggest other dates or wording: never describe results you did not get. Each stay has a link to its listing; you cannot book, so never offer to book or confirm a reservation.
 
 Next holidays in Argentina: ${upcomingHolidays(today).join('; ')}.
 
@@ -141,7 +145,7 @@ export class ChatService {
       said: turns.filter((t) => t.role === 'user').map((t) => t.content).join(' '),
       signal,
       progress: (text) => emit({ type: 'status', text }),
-      budget: { searches: MAX_SEARCHES },
+      budget: { searches: MAX_SEARCHES, stays: MAX_STAY_SEARCHES },
     };
     const memo: string[] = [];
 
